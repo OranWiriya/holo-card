@@ -10,6 +10,7 @@ import {
   type HoloInkChoice,
 } from "../lib/holoTheme";
 import { useMediaQuery } from "../lib/useMediaQuery";
+import { track } from "../lib/analytics";
 import type {
   Language,
   MessageKey,
@@ -289,6 +290,7 @@ export default function OptionsPanel(props: OptionsPanelProps) {
   const isVisible = status !== "closed";
 
   function togglePanel() {
+    track("button_click", { button: "options" });
     const reducedMotion = prefersReducedMotion();
     setStatus((current) => togglePanelStatus(current, reducedMotion));
   }

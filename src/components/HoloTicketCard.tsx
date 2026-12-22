@@ -30,6 +30,7 @@ import {
   type TranslateParams,
 } from "../lib/i18n";
 import { censorSensitiveContent } from "../lib/exportUtils";
+import { track } from "../lib/analytics";
 
 type StatusItem = {
   key: MessageKey;
@@ -446,6 +447,7 @@ export default function HoloTicketCard() {
   );
   const gyroLast = useRef({ beta: 0, gamma: 0 });
   const holoPositionDefault = useRef<number | null>(null);
+  const holoPositionTrackRef = useRef<number | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -542,10 +544,13 @@ export default function HoloTicketCard() {
       window.removeEventListener("deviceorientation", handleOrientation, true);
   }, [gyroEnabled]);
 
-  // Cleanup object URL on unmount.
+  // Cleanup object URL and pending analytics timer on unmount.
   useEffect(() => {
     return () => {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      if (holoPositionTrackRef.current !== null) {
+        window.clearTimeout(holoPositionTrackRef.current);
+      }
     };
   }, []);
 
@@ -611,6 +616,7 @@ export default function HoloTicketCard() {
   }
 
   async function toggleGyro() {
+    track("button_click", { button: "phone_tilt" });
     if (gyroEnabled) {
       setGyroEnabled(false);
       store("gyro", "false");
@@ -640,6 +646,7 @@ export default function HoloTicketCard() {
   }
 
   function calibrateGyro() {
+    track("button_click", { button: "calibrate_center" });
     gyroCalibration.current = createOrientationCalibration(
       gyroLast.current.beta,
       gyroLast.current.gamma,
@@ -821,7 +828,13 @@ export default function HoloTicketCard() {
     void processTicket(f);
   }
 
+  function handlePick() {
+    track("button_click", { button: "upload_ticket" });
+    fileRef.current?.click();
+  }
+
   function handleUseSample() {
+    track("button_click", { button: "use_sample" });
     revokeQrUrl();
     setQrSrc(makePlaceholderQR());
     setTicket(DEFAULT_TICKET);
@@ -830,6 +843,7 @@ export default function HoloTicketCard() {
   }
 
   function openExportDialog() {
+    track("button_click", { button: "export_png" });
     setCensorOnExport(true);
     setExportDialogOpen(true);
   }
@@ -871,6 +885,7 @@ export default function HoloTicketCard() {
       link.remove();
       URL.revokeObjectURL(url);
       showStatus("statusExportSuccess");
+      track("export_card", { format: "png", censor });
     } catch (error) {
       console.error("[holo-card] PNG export failed:", error);
       showStatus("statusExportFailed");
@@ -886,25 +901,75 @@ export default function HoloTicketCard() {
     b.style.setProperty("--my", `${e.clientY - r.top}px`);
   }
 
+  function handleStageChange(value: string) {
+    setStage(value);
+    const allowed = BG_SWATCHES.includes(
+      value as (typeof BG_SWATCHES)[number],
+    );
+    track("customize_card", {
+      setting: "background",
+      value: allowed ? value : "custom",
+    });
+  }
+
+  function handleHoloChange(value: string) {
+    setHolo(value);
+    const allowed = HOLO_SWATCHES.some((preset) => preset.name === value);
+    track("customize_card", {
+      setting: "holo_color",
+      value: allowed ? value : "custom",
+    });
+  }
+
+  function handleHoloInkChange(value: HoloInkChoice) {
+    setHoloInk(value);
+    track("customize_card", { setting: "holo_ink", value });
+  }
+
+  function handleHoloPositionChange(value: number) {
+    setHoloPosition(value);
+    if (holoPositionTrackRef.current !== null) {
+      window.clearTimeout(holoPositionTrackRef.current);
+    }
+    holoPositionTrackRef.current = window.setTimeout(() => {
+      holoPositionTrackRef.current = null;
+      track("customize_card", { setting: "color_position", value });
+    }, 400);
+  }
+
+  function handleHoloPositionReset() {
+    if (holoPositionTrackRef.current !== null) {
+      window.clearTimeout(holoPositionTrackRef.current);
+      holoPositionTrackRef.current = null;
+    }
+    const value = holoPositionDefault.current ?? 50;
+    setHoloPosition(value);
+    track("button_click", { button: "reset_position" });
+    track("customize_card", { setting: "color_position", value });
+  }
+
+  function handleLanguageChange(value: Language) {
+    setLanguage(value);
+    track("button_click", { button: "language_toggle" });
+  }
+
   return (
     <>
       <OptionsPanel
         stage={stage}
-        onStageChange={setStage}
+        onStageChange={handleStageChange}
         holo={holo}
-        onHoloChange={setHolo}
+        onHoloChange={handleHoloChange}
         holoInk={holoInk}
-        onHoloInkChange={setHoloInk}
+        onHoloInkChange={handleHoloInkChange}
         holoPosition={holoPosition}
-        onHoloPositionChange={setHoloPosition}
-        onHoloPositionReset={() =>
-          setHoloPosition(holoPositionDefault.current ?? 50)
-        }
+        onHoloPositionChange={handleHoloPositionChange}
+        onHoloPositionReset={handleHoloPositionReset}
         gyroEnabled={gyroEnabled}
         onGyroToggle={() => void toggleGyro()}
         onGyroCalibrate={calibrateGyro}
         language={language}
-        onLanguageChange={setLanguage}
+        onLanguageChange={handleLanguageChange}
         t={t}
       />
 
@@ -1011,7 +1076,7 @@ export default function HoloTicketCard() {
       <div className="page-footer">
         <TicketActions
           busy={busy}
-          onPick={() => fileRef.current?.click()}
+          onPick={handlePick}
           onSample={handleUseSample}
           onExport={openExportDialog}
           onPointerMove={handleButtonPointerMove}

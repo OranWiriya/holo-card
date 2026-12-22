@@ -41,6 +41,11 @@ const en = {
     "Hover over the card or drag on your phone. Upload a ticket image and the system will read the text and crop in the QR code (the sample QR will not scan).",
   securityNote:
     "Uploaded images and data are processed in your browser and are not sent to or stored on a server.",
+  consentText:
+    "Your experience, your choice. We use Google Analytics to understand website visits, button clicks, and card customizations. This helps us improve your experience.",
+  consentAccept: "Accept",
+  consentDeny: "Decline",
+  consentAriaLabel: "Analytics consent",
   creditBy: "By",
   cardAriaLabel: "Holographic ticket. Use arrow keys to tilt the card.",
   ticketImageLabel: "Choose a ticket image",
@@ -105,6 +110,11 @@ const th: Record<MessageKey, string> = {
     "เลื่อนเมาส์ผ่านการ์ด หรือลากนิ้วบนมือถือ อัปโหลดรูปตั๋วแล้วระบบจะอ่านข้อความและตัด QR มาใส่ให้ (QR ตัวอย่างสแกนไม่ได้)",
   securityNote:
     "รูปและข้อมูลที่อัปโหลดจะประมวลผลในเบราว์เซอร์ ไม่ถูกส่งหรือจัดเก็บบนเซิร์ฟเวอร์",
+  consentText:
+    "ประสบการณ์ของคุณ คุณเป็นคนเลือก เราใช้ Google Analytics เพื่อเข้าใจการเข้าชมเว็บไซต์ การคลิกปุ่ม และการปรับแต่งการ์ด ช่วยให้เราปรับปรุงประสบการณ์ของคุณให้ดียิ่งขึ้น",
+  consentAccept: "ยอมรับ",
+  consentDeny: "ไม่ยินยอม",
+  consentAriaLabel: "ความยินยอมการวัดผล",
   creditBy: "โดย",
   cardAriaLabel: "ตั๋วโฮโลแกรม ใช้ลูกศรเพื่อเอียงการ์ด",
   ticketImageLabel: "เลือกรูปตั๋ว",
