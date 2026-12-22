@@ -4,6 +4,7 @@ import { readTicketFields } from "../lib/ocr";
 import {
   BG_SWATCHES,
   HEX_COLOR,
+  HOLO_SWATCHES,
   getHoloColors,
   type HoloInkChoice,
 } from "../lib/holoTheme";
@@ -21,8 +22,22 @@ import {
   makePlaceholderQR,
   type TicketData,
 } from "../lib/ticket";
+import {
+  translate,
+  type Language,
+  type MessageKey,
+  type Translate,
+  type TranslateParams,
+} from "../lib/i18n";
+import { censorSensitiveContent } from "../lib/exportUtils";
 
-function StatusMessage({ text }: { text: string }) {
+type StatusItem = {
+  key: MessageKey;
+  params?: TranslateParams;
+};
+
+function StatusMessage({ items, t }: { items: StatusItem[]; t: Translate }) {
+  const text = items.map(({ key, params }) => t(key, params)).join(" · ");
   return (
     <p className="hint" id="status" role="status" aria-live="polite">
       {text}
@@ -317,15 +332,15 @@ function TicketActions({
   onPick,
   onSample,
   onExport,
-  onShare,
   onPointerMove,
+  t,
 }: {
   busy: boolean;
   onPick: () => void;
   onSample: () => void;
   onExport: () => void;
-  onShare: () => void;
   onPointerMove: React.PointerEventHandler<HTMLButtonElement>;
+  t: Translate;
 }) {
   return (
     <div className="tools">
@@ -337,7 +352,7 @@ function TicketActions({
         onPointerMove={onPointerMove}
         disabled={busy}
       >
-        Upload ticket
+        {t("uploadTicket")}
       </button>
       <button
         type="button"
@@ -347,7 +362,7 @@ function TicketActions({
         onPointerMove={onPointerMove}
         disabled={busy}
       >
-        Use sample
+        {t("useSample")}
       </button>
       <button
         type="button"
@@ -357,17 +372,7 @@ function TicketActions({
         onPointerMove={onPointerMove}
         disabled={busy}
       >
-        Export PNG
-      </button>
-      <button
-        type="button"
-        className="btn secondary"
-        id="share"
-        onClick={onShare}
-        onPointerMove={onPointerMove}
-        disabled={busy}
-      >
-        Share
+        {t("exportPng")}
       </button>
     </div>
   );
@@ -402,12 +407,20 @@ type StageChoice = (typeof BG_SWATCHES)[number] | string;
 export default function HoloTicketCard() {
   const [ticket, setTicket] = useState<TicketData>(DEFAULT_TICKET);
   const [qrSrc, setQrSrc] = useState(() => makePlaceholderQR());
-  const [status, setStatus] = useState("");
+  const [language, setLanguage] = useState<Language>(() =>
+    loadStored("language") === "en" ? "en" : "th",
+  );
+  const [status, setStatus] = useState<StatusItem[]>([]);
+  const t: Translate = (key, params) => translate(language, key, params);
   const [busy, setBusy] = useState(false);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [censorOnExport, setCensorOnExport] = useState(true);
   const [stage, setStage] = useState<StageChoice>("auto");
-  const [holo, setHolo] = useState(() => {
+  const [holo, setHolo] = useState<string>(() => {
     const saved = loadStored("holo");
-    return saved === "Ocean" ? "Pacific" : saved || "Pacific";
+    if (saved === "Ocean") return "Pacific";
+    const preset = HOLO_SWATCHES.find((item) => item.name === saved);
+    return preset ? preset.name : "Pacific";
   });
   const [holoInk, setHoloInk] = useState<HoloInkChoice>(() => {
     const saved = loadStored("holo-ink");
@@ -434,6 +447,11 @@ export default function HoloTicketCard() {
   const gyroLast = useRef({ beta: 0, gamma: 0 });
   const holoPositionDefault = useRef<number | null>(null);
 
+  useEffect(() => {
+    document.documentElement.lang = language;
+    store("language", language);
+  }, [language]);
+
   // Apply sparkle mask once.
   useEffect(() => {
     sceneRef.current?.style.setProperty("--mark", SPARKLE_MARK);
@@ -442,7 +460,7 @@ export default function HoloTicketCard() {
   // Load stored background choice.
   useEffect(() => {
     const saved = loadStored("stage");
-    if (saved && saved !== "auto") setStage(saved);
+    if (saved && BG_SWATCHES.some((color) => color === saved)) setStage(saved);
   }, []);
 
   // Apply background to :root.
@@ -538,6 +556,10 @@ export default function HoloTicketCard() {
     }
   }
 
+  function showStatus(key: MessageKey, params?: TranslateParams) {
+    setStatus([{ key, params }]);
+  }
+
   function setCardPos(x: number, y: number) {
     const card = cardRef.current;
     if (!card) return;
@@ -593,28 +615,28 @@ export default function HoloTicketCard() {
       setGyroEnabled(false);
       store("gyro", "false");
       resetCard();
-      setStatus("ปิดการเอียงด้วยเซ็นเซอร์มือถือแล้ว");
+      showStatus("statusGyroDisabled");
       return;
     }
 
     if (!supportsDeviceOrientation()) {
-      setStatus("อุปกรณ์นี้ไม่รองรับ Device Orientation");
+      showStatus("statusOrientationUnsupported");
       return;
     }
 
     const permission = await requestDeviceOrientationPermission();
     if (permission !== "granted") {
-      setStatus(
+      showStatus(
         permission === "denied"
-          ? "ไม่ได้รับอนุญาตให้ใช้เซ็นเซอร์การเอียง"
-          : "อุปกรณ์นี้ไม่รองรับ Device Orientation",
+          ? "statusGyroDenied"
+          : "statusOrientationUnsupported",
       );
       return;
     }
 
     setGyroEnabled(true);
     store("gyro", "true");
-    setStatus("เปิดการเอียงด้วยเซ็นเซอร์มือถือแล้ว");
+    showStatus("statusGyroEnabled");
   }
 
   function calibrateGyro() {
@@ -623,7 +645,7 @@ export default function HoloTicketCard() {
       gyroLast.current.gamma,
     );
     applyGyroOrientation(gyroLast.current.beta, gyroLast.current.gamma);
-    setStatus("ปรับจุดศูนย์กลางการเอียงแล้ว");
+    showStatus("statusGyroCalibrated");
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -677,6 +699,7 @@ export default function HoloTicketCard() {
     measure.style.cssText =
       "position:absolute;visibility:hidden;white-space:nowrap;font-size:100px;left:0;top:0";
     measure.textContent = h.textContent || "";
+    measure.lang = "en";
     h.appendChild(measure);
     const w = measure.offsetWidth;
     h.removeChild(measure);
@@ -749,9 +772,9 @@ export default function HoloTicketCard() {
     if (busy) return;
     setBusy(true);
     try {
-      setStatus("กำลังตัด QR…");
+      showStatus("statusCroppingQr");
       const bmp = await createImageBitmap(file);
-      const messages: string[] = [];
+      const messages: StatusItem[] = [];
 
       const qrBlob = await cropQrFromImage(bmp);
       if (qrBlob) {
@@ -759,12 +782,12 @@ export default function HoloTicketCard() {
         const nextUrl = URL.createObjectURL(qrBlob);
         objectUrlRef.current = nextUrl;
         setQrSrc(nextUrl);
-        messages.push("ตัด QR ใส่การ์ดแล้ว");
+        messages.push({ key: "statusQrCropped" });
       } else {
-        messages.push("ไม่พบ QR ในรูป (คง QR เดิมไว้)");
+        messages.push({ key: "statusQrNotFound" });
       }
 
-      setStatus(`${messages.join(" · ")} · กำลังอ่านข้อความ…`);
+      setStatus([...messages, { key: "statusReadingText" }]);
       try {
         const result = await readTicketFields(bmp);
         if ("fields" in result) {
@@ -772,25 +795,21 @@ export default function HoloTicketCard() {
           console.log("[holo-card] OCR fields:", result.fields);
           setTicket((prev) => ({ ...prev, ...result.fields }));
           const count = Object.keys(result.fields).length;
-          messages.push(
-            `อ่านข้อความได้ ${count} ฟิลด์ ตรวจความถูกต้องอีกครั้งก่อนใช้งาน`,
-          );
+          messages.push({ key: "statusFieldsRead", params: { count } });
         } else {
-          messages.push("อ่านข้อความจากรูปไม่ได้");
+          messages.push({ key: "statusOcrFailed" });
         }
       } catch (e) {
         const code = (e as { code?: string } | null)?.code;
         console.error("[holo-card] OCR failed:", e);
-        messages.push(
-          code === "not_granted"
-            ? "ข้ามการอ่านข้อความ เพราะไม่ได้อนุญาต"
-            : "อ่านข้อความไม่สำเร็จ ลองใหม่อีกครั้ง",
-        );
+        messages.push({
+          key: code === "not_granted" ? "statusOcrSkipped" : "statusOcrRetry",
+        });
       }
 
-      setStatus(messages.join(" · "));
+      setStatus(messages);
     } catch {
-      setStatus("เปิดรูปนี้ไม่ได้ ลองไฟล์ PNG หรือ JPG");
+      showStatus("statusImageOpenFailed");
     } finally {
       setBusy(false);
     }
@@ -806,17 +825,27 @@ export default function HoloTicketCard() {
     revokeQrUrl();
     setQrSrc(makePlaceholderQR());
     setTicket(DEFAULT_TICKET);
-    setStatus("");
+    setStatus([]);
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  async function handleExport() {
+  function openExportDialog() {
+    setCensorOnExport(true);
+    setExportDialogOpen(true);
+  }
+
+  function closeExportDialog() {
+    setExportDialogOpen(false);
+  }
+
+  async function handleExport(censor: boolean) {
     if (busy) return;
+    setExportDialogOpen(false);
     const face = cardRef.current?.querySelector<HTMLElement>(".face");
     if (!face) return;
 
     setBusy(true);
-    setStatus("กำลังสร้างไฟล์ PNG…");
+    showStatus("statusExportStarted");
     try {
       await document.fonts?.ready;
       const { toBlob } = await import("html-to-image");
@@ -824,6 +853,7 @@ export default function HoloTicketCard() {
         pixelRatio: 2,
         cacheBust: true,
         backgroundColor: "#161616",
+        ...(censor ? { onCloneNode: censorSensitiveContent } : {}),
       });
       if (!blob) throw new Error("PNG export failed");
 
@@ -840,40 +870,12 @@ export default function HoloTicketCard() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setStatus("ส่งออก PNG เรียบร้อยแล้ว");
+      showStatus("statusExportSuccess");
     } catch (error) {
       console.error("[holo-card] PNG export failed:", error);
-      setStatus("ส่งออก PNG ไม่สำเร็จ ลองใหม่อีกครั้ง");
+      showStatus("statusExportFailed");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function handleShare() {
-    if (busy) return;
-    const url = window.location.href;
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({
-          title: "Holo Ticket Card",
-          text: ticket.title,
-          url,
-        });
-        setStatus("แชร์เรียบร้อยแล้ว");
-        return;
-      }
-    } catch (error) {
-      if ((error as { name?: string })?.name === "AbortError") return;
-    }
-    try {
-      if (!navigator.clipboard) {
-        setStatus("เบราว์เซอร์นี้ไม่รองรับการแชร์");
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      setStatus("คัดลอกลิงก์แล้ว");
-    } catch {
-      setStatus("แชร์ไม่สำเร็จ ลองใหม่อีกครั้ง");
     }
   }
 
@@ -901,6 +903,9 @@ export default function HoloTicketCard() {
         gyroEnabled={gyroEnabled}
         onGyroToggle={() => void toggleGyro()}
         onGyroCalibrate={calibrateGyro}
+        language={language}
+        onLanguageChange={setLanguage}
+        t={t}
       />
 
       <div
@@ -918,11 +923,11 @@ export default function HoloTicketCard() {
           ref={cardRef}
           tabIndex={0}
           role="group"
-          aria-label="ตั๋วโฮโลแกรม ใช้ลูกศรเพื่อเอียงการ์ด"
+          aria-label={t("cardAriaLabel")}
           onKeyDown={handleKeyDown}
           onBlur={handleBlur}
         >
-          <div className="face">
+          <div className="face" lang="en">
             <div className="head">
               <div className="brand">
                 <i />
@@ -958,7 +963,7 @@ export default function HoloTicketCard() {
                   </div>
                 </div>
                 <div className="qr">
-                  <img id="qr" alt="QR code ของตั๋ว" src={qrSrc} />
+                  <img id="qr" alt={t("qrCodeAlt")} src={qrSrc} />
                 </div>
                 <dl className="ids cells">
                   <div className="r">
@@ -1008,9 +1013,9 @@ export default function HoloTicketCard() {
           busy={busy}
           onPick={() => fileRef.current?.click()}
           onSample={handleUseSample}
-          onExport={() => void handleExport()}
-          onShare={() => void handleShare()}
+          onExport={openExportDialog}
           onPointerMove={handleButtonPointerMove}
+          t={t}
         />
         <input
           ref={fileRef}
@@ -1019,18 +1024,17 @@ export default function HoloTicketCard() {
           id="file"
           accept="image/*"
           tabIndex={-1}
-          aria-label="เลือกรูปตั๋ว"
+          aria-label={t("ticketImageLabel")}
           onChange={handleFileChange}
         />
-        <StatusMessage text={status} />
+        <StatusMessage items={status} t={t} />
         <div className="footer-meta">
           <p className="note">
-            เลื่อนเมาส์ผ่านการ์ด หรือลากนิ้วบนมือถือ
-            อัปโหลดรูปตั๋วแล้วระบบจะอ่านข้อความและตัด QR มาใส่ให้ (QR
-            ตัวอย่างสแกนไม่ได้)
+            {t("footerNote")}{" "}
+            <span className="security-note">{t("securityNote")}</span>
           </p>
           <p className="credit">
-            By{" "}
+            {t("creditBy")}{" "}
             <a
               className="credit-link"
               href="https://github.com/OranWiriya/holo-card"
@@ -1039,11 +1043,65 @@ export default function HoloTicketCard() {
               rel="noopener noreferrer"
             >
               <span className="credit-link-label">Oran Wiriya</span>
-            </a>{" "}
-            · made with Claude
+            </a>
           </p>
         </div>
       </div>
+
+      {exportDialogOpen && (
+        <div
+          className="export-dialog-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeExportDialog();
+          }}
+        >
+          <div
+            className="export-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-dialog-title"
+            aria-describedby="export-dialog-description"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                closeExportDialog();
+              }
+            }}
+          >
+            <h2 id="export-dialog-title">{t("exportDialogTitle")}</h2>
+            <p id="export-dialog-description">
+              {t("exportDialogDescription")}
+            </p>
+            <label className="export-blur-option">
+              <input
+                type="checkbox"
+                checked={censorOnExport}
+                onChange={(event) =>
+                  setCensorOnExport(event.currentTarget.checked)
+                }
+                autoFocus
+              />
+              <span>{t("exportCensorSensitive")}</span>
+            </label>
+            <div className="export-dialog-actions">
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={closeExportDialog}
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => void handleExport(censorOnExport)}
+              >
+                {t("exportPng")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
