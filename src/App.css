@@ -112,7 +112,6 @@ body {
   padding: 12px;
   margin: -12px;
   width: min(399px, calc(100vw - 24px));
-  max-width: 100%;
   touch-action: none;
   cursor: grab
 }
@@ -252,14 +251,17 @@ body {
 .qrrow {
   container-type: size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   justify-items: center;
-  align-items: start;
-  padding-top: 28px;
+  align-items: center;
+  padding-bottom: 15px;
   position: relative;
-  aspect-ratio: 125/96
+  aspect-ratio: 125/108
 }
 
 .qr {
+  grid-row: 2;
   position: relative;
   z-index: 2;
   pointer-events: auto;
@@ -280,16 +282,67 @@ body {
   display: block
 }
 
-.badge {
+.holo-top {
+  grid-row: 1;
+  align-self: center;
+  justify-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 10px;
+  min-width: 0;
+  color: #161616;
+  pointer-events: none;
+  transition: color 200ms ease-in;
+}
+
+.holo-gradient-defs {
   position: absolute;
-  z-index: 2;
-  top: 8px;
-  right: 20px;
-  font-size: .68rem;
-  padding: 2px 8px;
-  background: #161616;
-  color: #d3d3d3;
-  font-family: var(--mono);
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.kickoff-mark {
+  flex: none;
+  display: block;
+  width: 48px;
+  height: 24.48px;
+}
+
+.kickoff-highlight {
+  opacity: var(--co, 0);
+}
+
+.kickoff-rule {
+  flex: 1 1 0;
+  min-width: 0;
+  display: block;
+  height: 3px;
+}
+
+.holo-marks {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.world-icon {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+.arrow-badge {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  /* Both SVGs share the same inset; overlap it so the equal-sized circles touch. */
+  margin-right: -4.62px;
 }
 
 .info {
@@ -355,10 +408,9 @@ body {
 }
 
 .ids {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 15px;
+  grid-row: 4;
+  justify-self: stretch;
+  width: 100%;
   grid-template-columns: 1fr 1fr
 }
 
@@ -539,79 +591,83 @@ body {
   right: 12px;
   z-index: 20;
   width: min(232px, calc(100vw - 16px));
-  background: var(--stage);
-  background: color-mix(in srgb, var(--stage) 88%, transparent);
-  backdrop-filter: blur(6px);
-  border: 1px solid var(--stage-ink);
-  border-radius: 2px;
   color: var(--stage-ink);
   font-family: "Segoe UI", "Anuphan", system-ui, sans-serif;
   font-size: .875rem;
+}
+
+.opts-toggle {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  border: 1px solid var(--stage-ink);
+  border-radius: 2px;
+  background: var(--stage);
+  background: color-mix(in srgb, var(--stage) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
   transition:
     --stage 200ms ease-in,
-    width 200ms ease-out,
     background-color 200ms ease-in,
     border-color 200ms ease-in,
     color 200ms ease-in;
 }
 
-.opts summary {
-  cursor: pointer;
-  padding: 9px 12px;
-  font-weight: 600;
-  list-style: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center
-}
-
-.opts summary::-webkit-details-marker {
-  display: none
-}
-
-.opts summary::after {
+.opts-toggle::after {
   content: "\25BE";
-  transition: transform .2s
+  transition: transform .2s;
 }
 
-.opts-icon {
-  display: none
+.opts-toggle[aria-expanded="true"]::after {
+  transform: rotate(180deg);
 }
 
-.opts[open] summary::after {
-  transform: rotate(180deg)
-}
-
-.opts summary:focus-visible {
+.opts-toggle:focus-visible {
   outline: 2px solid var(--stage-ink);
-  outline-offset: -4px
+  outline-offset: -4px;
 }
 
 .opts-body {
   box-sizing: border-box;
+  position: relative;
   width: 100%;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  margin-top: -1px;
   padding: 12px;
   display: grid;
   gap: 14px;
-  border-top: 1px solid var(--stage-ink);
+  border: 1px solid var(--stage-ink);
+  border-radius: 0 0 2px 2px;
+  background: var(--stage);
+  background: color-mix(in srgb, var(--stage) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--stage-ink);
   transform-origin: top;
   overflow: visible;
+  animation: dropdown-in 200ms ease-out both;
+  transition:
+    --stage 200ms ease-in,
+    background-color 200ms ease-in,
+    border-color 200ms ease-in,
+    color 200ms ease-in;
+}
+
+.opts-body.is-closing {
+  animation: dropdown-out 200ms ease-out both;
 }
 
 .opts-body > div {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-}
-
-.opts[open]:not(.is-closing) .opts-body {
-  animation: dropdown-in 200ms ease-out both;
-}
-
-.opts.is-closing .opts-body {
-  animation: dropdown-out 200ms ease-out both;
 }
 
 @keyframes dropdown-in {
@@ -633,6 +689,187 @@ body {
   to {
     opacity: 0;
     transform: translateY(-6px);
+  }
+}
+
+/* Mobile / tablet (<= 700px): gear button + right-side drawer */
+
+.opts-fab {
+  box-sizing: border-box;
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  right: 8px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--stage-ink);
+  border-radius: 2px;
+  background: var(--stage);
+  background: color-mix(in srgb, var(--stage) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--stage-ink);
+  font-family: "Segoe UI", "Anuphan", system-ui, sans-serif;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    --stage 200ms ease-in,
+    background-color 200ms ease-in,
+    border-color 200ms ease-in,
+    color 200ms ease-in;
+}
+
+.opts-fab:focus-visible {
+  outline: 2px solid var(--stage-ink);
+  outline-offset: 2px;
+}
+
+/* 100vw (not inset: 0) so the layer also covers the classic scrollbar gutter. */
+.opts-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 40;
+  background: color-mix(in srgb, #000 46%, transparent);
+  animation: backdrop-in 260ms ease-out both;
+}
+
+.opts-backdrop.is-closing {
+  pointer-events: none;
+  animation: backdrop-out 220ms ease-out both;
+}
+
+.opts-drawer {
+  box-sizing: border-box;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 100vw;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 86vw);
+  padding-top: env(safe-area-inset-top, 0px);
+  border-left: 1px solid var(--stage-ink);
+  background: var(--stage);
+  box-shadow: -14px 0 34px color-mix(in srgb, #000 24%, transparent);
+  color: var(--stage-ink);
+  font-family: "Segoe UI", "Anuphan", system-ui, sans-serif;
+  font-size: .875rem;
+  overflow: hidden;
+  /* Resting position is fully open; the entrance animation slides in from 0. */
+  transform: translateX(-100%);
+  animation: drawer-in 280ms cubic-bezier(.22, .8, .24, 1) both;
+  transition:
+    --stage 200ms ease-in,
+    background-color 200ms ease-in,
+    border-color 200ms ease-in,
+    color 200ms ease-in;
+}
+
+.opts-drawer.is-closing {
+  pointer-events: none;
+  animation: drawer-out 220ms ease-in both;
+}
+
+.opts-drawer-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 12px 14px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--stage-ink) 18%, transparent);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.opts-drawer-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 150ms ease-out;
+}
+
+.opts-drawer-close:hover {
+  border-color: var(--stage-soft);
+}
+
+.opts-drawer-close:focus-visible {
+  outline: 2px solid var(--stage-ink);
+  outline-offset: 0;
+}
+
+.opts-drawer-body {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.opts-drawer-body > div {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes drawer-out {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -965,20 +1202,23 @@ body {
 }
 
 @media (prefers-reduced-motion:reduce) {
-  .opts summary::after {
+  .opts-toggle::after {
     transition: none
   }
 
-  .opts[open] .opts-body,
-  .opts.is-closing .opts-body,
+  .opts-body,
+  .opts-toggle,
+  .opts-fab,
+  .opts-backdrop,
+  .opts-drawer,
+  .opts-drawer-close,
   .settings-select-menu,
   .settings-select-trigger,
   .settings-select-chevron,
   .holo,
   .brand i,
   .sparkle,
-  body,
-  .opts {
+  body {
     animation: none;
     transition: none;
   }
@@ -1282,29 +1522,7 @@ body {
   }
 
   .scene {
-    width: calc(100vw - 24px);
-  }
-
-  .opts {
-    top: calc(8px + env(safe-area-inset-top, 0px));
-    right: 8px;
-  }
-
-  .opts:not([open]) {
-    width: 44px;
-  }
-
-  .opts:not([open]) summary {
-    justify-content: center;
-  }
-
-  .opts:not([open]) .opts-label,
-  .opts:not([open]) summary::after {
-    display: none;
-  }
-
-  .opts-icon {
-    display: inline;
+    width: calc(100% + 24px);
   }
 
   .cells dd {

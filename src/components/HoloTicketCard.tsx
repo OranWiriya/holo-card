@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  SettingsSelect,
-  type SettingsSelectOption,
-} from "./SettingsSelect";
+import OptionsPanel from "./OptionsPanel";
 import { readTicketFields } from "../lib/ocr";
+import {
+  BG_SWATCHES,
+  HEX_COLOR,
+  getHoloColors,
+  type HoloInkChoice,
+} from "../lib/holoTheme";
 import {
   createOrientationCalibration,
   mapOrientationToCard,
@@ -19,40 +22,6 @@ import {
   type TicketData,
 } from "../lib/ticket";
 
-const BG_SWATCHES = [
-  "auto",
-  "#e8ecea",
-  "#101214",
-  "#b9fae1",
-  "#f4dcdb",
-  "#a0a2c6",
-  "#009de0",
-  "#a5f834",
-] as const;
-
-const HOLO_SWATCHES = [
-  { name: "Pacific", colors: ["#009de0", "#00d1d8", "#4ac692", "#6bd771", "#a5f834"] },
-  { name: "EMEA", colors: ["#d8f52b", "#b8d735", "#9872c9", "#7029ed", "#5b16f4"] },
-  { name: "America", colors: ["#ff5e00", "#ff8c00", "#ffb900", "#f0d52b", "#b8d735"] },
-  { name: "China", colors: ["#ff235d", "#f45d87", "#d784a0", "#9dd3c2", "#54dec4"] },
-  { name: "Pink", colors: ["#ff3f8e", "#ff6ba6", "#ff8cbb", "#f2448d", "#ffb3d3"] },
-  { name: "CS2", colors: ["#ffae1a", "#df8e24", "#9b7134", "#394783", "#273675"] },
-  { name: "dark-sky", colors: ["#063454", "#12577f", "#267fac", "#42a9d5", "#123f69"] },
-  { name: "Ice", colors: ["#38bdf8", "#67e8f9", "#bae6fd", "#c4b5fd", "#f0abfc"] },
-  { name: "Mono", colors: ["#52525b", "#a1a1aa", "#d4d4d8", "#71717a", "#fafafa"] },
-] as const;
-
-const BG_COLOR_NAMES: Record<string, string> = {
-  auto: "ตามธีมเครื่อง",
-  "#e8ecea": "Mist",
-  "#101214": "Midnight",
-  "#b9fae1": "Mint",
-  "#f4dcdb": "Rose",
-  "#a0a2c6": "Lavender",
-  "#009de0": "Ocean blue",
-  "#a5f834": "Lime",
-};
-
 function StatusMessage({ text }: { text: string }) {
   return (
     <p className="hint" id="status" role="status" aria-live="polite">
@@ -61,17 +30,301 @@ function StatusMessage({ text }: { text: string }) {
   );
 }
 
+const HOLO_PEARL_COLORS = [
+  "#b9fae1",
+  "#f4dcdb",
+  "#cfb3c9",
+  "#a0a2c6",
+  "#b7e8e4",
+  "#b9fae1",
+] as const;
+
+function HoloGradient({
+  id,
+  icon = false,
+  rule = false,
+  highlight = false,
+}: {
+  id: string;
+  icon?: boolean;
+  rule?: boolean;
+  highlight?: boolean;
+}) {
+  const userSpace = icon || rule;
+  return (
+    <linearGradient
+      id={id}
+      gradientUnits={userSpace ? "userSpaceOnUse" : "objectBoundingBox"}
+      x1="0"
+      y1="0"
+      x2={icon ? "50" : "100%"}
+      y2={icon ? "50" : rule ? "0" : "100%"}
+      data-kickoff-shine={highlight ? "true" : undefined}
+      data-shine-scale={
+        highlight && icon ? "icon" : highlight && rule ? "rule" : undefined
+      }
+    >
+      {highlight ? (
+        <>
+          <stop offset="0%" stopColor="#fff" stopOpacity="0" />
+          <stop offset="42%" stopColor="#fff" stopOpacity="0" />
+          <stop offset="50%" stopColor="#fff" stopOpacity=".95" />
+          <stop offset="58%" stopColor="#fff" stopOpacity="0" />
+          <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+        </>
+      ) : (
+        HOLO_PEARL_COLORS.map((color, index) => (
+          <stop
+            key={`${color}-${index}`}
+            offset={`${index * 20}%`}
+            stopColor={color}
+          />
+        ))
+      )}
+    </linearGradient>
+  );
+}
+
+function HoloGradientDefs() {
+  return (
+    <svg className="holo-gradient-defs" width="0" height="0" aria-hidden="true">
+      <defs>
+        <HoloGradient id="holo-pearl-icon" icon />
+        <HoloGradient id="holo-pearl-text" />
+        <HoloGradient id="holo-pearl-rule" rule />
+        <HoloGradient id="holo-pearl-highlight" highlight />
+        <HoloGradient id="holo-pearl-icon-highlight" icon highlight />
+        <HoloGradient id="holo-pearl-rule-highlight" rule highlight />
+      </defs>
+    </svg>
+  );
+}
+
+const kickoffTextStyle: React.CSSProperties = {
+  fontFamily: "var(--display)",
+  fontWeight: 900,
+  letterSpacing: ".01em",
+};
+
+function updateKickoffShine(card: HTMLDivElement, x: number) {
+  const ruleWidth =
+    card.querySelector<SVGElement>(".kickoff-rule")?.getBoundingClientRect()
+      .width || 1;
+  card
+    .querySelectorAll<SVGLinearGradientElement>("[data-kickoff-shine]")
+    .forEach((gradient) => {
+      const scale =
+        gradient.dataset.shineScale === "rule"
+          ? ruleWidth
+          : gradient.dataset.shineScale === "icon"
+            ? 50
+            : 1;
+      gradient.setAttribute(
+        "gradientTransform",
+        `translate(${(50 - x) * 0.015 * scale} 0)`,
+      );
+    });
+}
+
+function KickoffMark() {
+  return (
+    <svg
+      className="kickoff-mark"
+      viewBox="0 0 48 24.48"
+      width="48"
+      height="24.48"
+      aria-hidden="true"
+    >
+      <defs>
+        <mask
+          id="kickoff-negative-mask"
+          maskUnits="userSpaceOnUse"
+          maskContentUnits="userSpaceOnUse"
+          x="0"
+          y="0"
+          width="48"
+          height="24.48"
+        >
+          <rect width="48" height="24.48" fill="white" />
+          <text
+            x="24"
+            y="17.86"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="black"
+            fontSize="8.5"
+            textLength="40"
+            lengthAdjust="spacingAndGlyphs"
+            style={kickoffTextStyle}
+          >
+            KICKOFF
+          </text>
+        </mask>
+      </defs>
+      <rect
+        x="0.5"
+        y="0.5"
+        width="47"
+        height="23.48"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1"
+        vectorEffect="non-scaling-stroke"
+      />
+      <text
+        x="24"
+        y="6.62"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="currentColor"
+        fontSize="8"
+        textLength="40"
+        lengthAdjust="spacingAndGlyphs"
+        style={kickoffTextStyle}
+      >
+        BANGKOK
+      </text>
+      <text
+        className="kickoff-highlight"
+        x="24"
+        y="6.62"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="url(#holo-pearl-highlight)"
+        fontSize="8"
+        textLength="40"
+        lengthAdjust="spacingAndGlyphs"
+        style={kickoffTextStyle}
+      >
+        BANGKOK
+      </text>
+      <rect
+        className="kickoff-highlight"
+        x="1"
+        y="12.24"
+        width="46"
+        height="11.24"
+        fill="url(#holo-pearl-highlight)"
+      />
+      <rect
+        x="1"
+        y="12.24"
+        width="46"
+        height="11.24"
+        fill="currentColor"
+        mask="url(#kickoff-negative-mask)"
+      />
+    </svg>
+  );
+}
+
+const ARROW_BADGE_PATH =
+  "M25 3.85a21.15 21.15 0 1 0 0 42.3a21.15 21.15 0 1 0 0-42.3ZM34.789 15.211 15.211 15.211 15.211 18.662 28.879 18.674 13.987 33.565 16.435 36.013 31.326 21.121 31.338 34.789 34.789 34.789Z";
+
+function ArrowUpRightBadge() {
+  return (
+    <svg
+      className="arrow-badge"
+      viewBox="0 0 50 50"
+      width="30"
+      height="30"
+      aria-hidden="true"
+    >
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d={ARROW_BADGE_PATH}
+      />
+      <path
+        className="kickoff-highlight"
+        fill="url(#holo-pearl-icon-highlight)"
+        fillRule="evenodd"
+        d={ARROW_BADGE_PATH}
+      />
+    </svg>
+  );
+}
+
+function WorldIconPaths() {
+  return (
+    <>
+      <circle cx="25" cy="25" r="20.4" />
+      <ellipse cx="25" cy="25" rx="9.66" ry="20.4" />
+      <path d="M4.6 25H45.4" />
+      <path d="M8.68 12.76A36.35 36.35 0 0 0 41.32 12.76" />
+      <path d="M8.68 37.24A36.35 36.35 0 0 1 41.32 37.24" />
+    </>
+  );
+}
+
+function WorldIcon() {
+  return (
+    <svg
+      className="world-icon"
+      viewBox="0 0 50 50"
+      width="30"
+      height="30"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <WorldIconPaths />
+      <g className="kickoff-highlight" stroke="url(#holo-pearl-icon-highlight)">
+        <WorldIconPaths />
+      </g>
+    </svg>
+  );
+}
+
+function RuleShapes() {
+  return (
+    <>
+      <line x1="1.5" y1="1.5" x2="100%" y2="1.5" strokeWidth="1" />
+      <circle cx="1.5" cy="1.5" r="1.5" stroke="none" />
+      <circle
+        cx="100%"
+        cy="1.5"
+        r="1.5"
+        stroke="none"
+        transform="translate(-1.5 0)"
+      />
+    </>
+  );
+}
+
+function TopRule() {
+  return (
+    <svg className="kickoff-rule" aria-hidden="true">
+      <g stroke="currentColor" fill="currentColor">
+        <RuleShapes />
+      </g>
+      <g
+        className="kickoff-highlight"
+        stroke="url(#holo-pearl-rule-highlight)"
+        fill="url(#holo-pearl-rule-highlight)"
+      >
+        <RuleShapes />
+      </g>
+    </svg>
+  );
+}
+
 function TicketActions({
   busy,
   onPick,
   onSample,
   onExport,
+  onShare,
   onPointerMove,
 }: {
   busy: boolean;
   onPick: () => void;
   onSample: () => void;
   onExport: () => void;
+  onShare: () => void;
   onPointerMove: React.PointerEventHandler<HTMLButtonElement>;
 }) {
   return (
@@ -106,6 +359,16 @@ function TicketActions({
       >
         Export PNG
       </button>
+      <button
+        type="button"
+        className="btn secondary"
+        id="share"
+        onClick={onShare}
+        onPointerMove={onPointerMove}
+        disabled={busy}
+      >
+        Share
+      </button>
     </div>
   );
 }
@@ -116,35 +379,6 @@ function luminance(hex: string) {
     return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   });
   return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2];
-}
-
-function mixHex(base: string, target: string, amount: number) {
-  const from = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16));
-  const to = [1, 3, 5].map((i) => parseInt(target.slice(i, i + 2), 16));
-  return `#${to
-    .map((channel, i) =>
-      Math.round(from[i] + (channel - from[i]) * amount)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
-
-function getHoloColors(selection: string) {
-  const preset = HOLO_SWATCHES.find((item) => item.name === selection);
-  if (preset) return [...preset.colors];
-
-  if (/^#[0-9a-f]{6}$/i.test(selection)) {
-    return [
-      mixHex(selection, "#ffffff", 0.15),
-      mixHex(selection, "#00d1d8", 0.55),
-      selection,
-      mixHex(selection, "#d946ef", 0.45),
-      mixHex(selection, "#ffffff", 0.65),
-    ];
-  }
-
-  return [...HOLO_SWATCHES[0].colors];
 }
 
 function loadStored(key: string) {
@@ -164,7 +398,6 @@ function store(key: string, value: string) {
 }
 
 type StageChoice = (typeof BG_SWATCHES)[number] | string;
-type HoloInkChoice = "auto" | "black" | "white";
 
 export default function HoloTicketCard() {
   const [ticket, setTicket] = useState<TicketData>(DEFAULT_TICKET);
@@ -188,10 +421,6 @@ export default function HoloTicketCard() {
   const [gyroEnabled, setGyroEnabled] = useState(() =>
     loadStored("gyro") === "true",
   );
-  const [optionsOpen, setOptionsOpen] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 700 : true,
-  );
-  const [optionsClosing, setOptionsClosing] = useState(false);
 
   const sceneRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -222,7 +451,7 @@ export default function HoloTicketCard() {
     const keys = ["--stage", "--stage-ink", "--stage-soft", "--faint"];
     for (const k of keys) root.removeProperty(k);
 
-    const isHex = /^#[0-9a-f]{6}$/i.test(stage);
+    const isHex = HEX_COLOR.test(stage);
     if (isHex) {
       const dark = luminance(stage) <= 0.179;
       root.setProperty("--stage", stage);
@@ -322,6 +551,7 @@ export default function HoloTicketCard() {
     const d = Math.hypot(cx - 50, cy - 50) / 70.7;
     card.style.setProperty("--pc", Math.min(1, d).toFixed(2));
     card.style.setProperty("--co", "1");
+    updateKickoffShine(card, cx);
   }
 
   function resetCard() {
@@ -334,6 +564,7 @@ export default function HoloTicketCard() {
     card.style.setProperty("--ry", "0deg");
     card.style.setProperty("--pc", "0");
     card.style.setProperty("--co", "0");
+    updateKickoffShine(card, 50);
   }
 
   function applyGyroOrientation(
@@ -354,6 +585,7 @@ export default function HoloTicketCard() {
     card.style.setProperty("--rx", `${orientation.rx.toFixed(2)}deg`);
     card.style.setProperty("--pc", orientation.pc.toFixed(2));
     card.style.setProperty("--co", "1");
+    updateKickoffShine(card, orientation.px);
   }
 
   async function toggleGyro() {
@@ -617,6 +849,34 @@ export default function HoloTicketCard() {
     }
   }
 
+  async function handleShare() {
+    if (busy) return;
+    const url = window.location.href;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({
+          title: "Holo Ticket Card",
+          text: ticket.title,
+          url,
+        });
+        setStatus("แชร์เรียบร้อยแล้ว");
+        return;
+      }
+    } catch (error) {
+      if ((error as { name?: string })?.name === "AbortError") return;
+    }
+    try {
+      if (!navigator.clipboard) {
+        setStatus("เบราว์เซอร์นี้ไม่รองรับการแชร์");
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setStatus("คัดลอกลิงก์แล้ว");
+    } catch {
+      setStatus("แชร์ไม่สำเร็จ ลองใหม่อีกครั้ง");
+    }
+  }
+
   function handleButtonPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
     const b = e.currentTarget;
     const r = b.getBoundingClientRect();
@@ -624,187 +884,24 @@ export default function HoloTicketCard() {
     b.style.setProperty("--my", `${e.clientY - r.top}px`);
   }
 
-  function handleOptionsToggle(e: React.MouseEvent<HTMLElement>) {
-    e.preventDefault();
-    if (optionsOpen) {
-      setOptionsClosing(true);
-      window.setTimeout(() => {
-        setOptionsClosing(false);
-        setOptionsOpen(false);
-      }, 200);
-      return;
-    }
-    setOptionsClosing(false);
-    setOptionsOpen(true);
-  }
-
-  const bgSelectOptions: SettingsSelectOption[] = BG_SWATCHES.map((color) => ({
-    value: color,
-    label:
-      color === "auto"
-        ? BG_COLOR_NAMES[color]
-        : `${BG_COLOR_NAMES[color]} (${color})`,
-    preview:
-      color === "auto"
-        ? "linear-gradient(135deg, #e8ecea 50%, #101214 50%)"
-        : color,
-  }));
-  if (
-    /^#[0-9a-f]{6}$/i.test(stage) &&
-    !BG_SWATCHES.some((color) => color === stage.toLowerCase())
-  ) {
-    bgSelectOptions.push({
-      value: stage,
-      label: `Custom (${stage})`,
-      preview: stage,
-    });
-  }
-
-  const holoSelectOptions: SettingsSelectOption[] = HOLO_SWATCHES.map((preset) => ({
-    value: preset.name,
-    label: preset.name,
-    preview: `linear-gradient(135deg, ${preset.colors.join(", ")})`,
-  }));
-  if (/^#[0-9a-f]{6}$/i.test(holo)) {
-    holoSelectOptions.push({
-      value: holo,
-      label: `Custom (${holo})`,
-      preview: `linear-gradient(135deg, ${getHoloColors(holo).join(", ")})`,
-    });
-  }
-
   return (
     <>
-      <details
-        className={`opts${optionsClosing ? " is-closing" : ""}`}
-        id="opts"
-        open={optionsOpen}
-      >
-        <summary onClick={handleOptionsToggle}>
-          <span className="opts-label">ตัวเลือก</span>
-          <span className="opts-icon" aria-hidden="true">⚙</span>
-        </summary>
-        <div className="opts-body">
-          <div>
-            <SettingsSelect
-              id="bg-select"
-              label="สีพื้นหลัง"
-              value={stage}
-              options={bgSelectOptions}
-              onChange={setStage}
-            />
-            <label className="picker">
-              <input
-                type="color"
-                id="bgpick"
-                value={/^#[0-9a-f]{6}$/i.test(stage) ? stage : "#e8ecea"}
-                aria-label="เลือกสีพื้นหลังเอง"
-                onInput={(e) => setStage((e.target as HTMLInputElement).value)}
-              />
-              <span>เลือกเอง</span>
-            </label>
-          </div>
-          <div>
-            <SettingsSelect
-              id="holo-select"
-              label="สี Holo Card"
-              value={holo}
-              options={holoSelectOptions}
-              onChange={setHolo}
-            />
-            <label className="picker">
-              <input
-                type="color"
-                id="holopick"
-                value={/^#[0-9a-f]{6}$/i.test(holo) ? holo : "#009de0"}
-                aria-label="เลือกสี Holo Card เอง"
-                onInput={(e) => setHolo((e.target as HTMLInputElement).value)}
-              />
-              <span>เลือกสีเอง</span>
-            </label>
-            <div className="holo-ink-control">
-              <span className="opt-label" id="holo-ink-label">
-                สีตัวอักษรบน Holo Card
-              </span>
-              <div
-                className="holo-ink-options"
-                role="group"
-                aria-labelledby="holo-ink-label"
-              >
-                {(["auto", "black", "white"] as const).map((choice) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    className="holo-ink-choice"
-                    aria-pressed={holoInk === choice}
-                    onClick={() => setHoloInk(choice)}
-                  >
-                    <span
-                      className={`holo-ink-swatch ${choice}`}
-                      aria-hidden="true"
-                    />
-                    {choice === "auto"
-                      ? "Auto"
-                      : choice === "black"
-                        ? "Black"
-                        : "White"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="holo-position-control">
-              <span className="holo-position-label">
-                <label htmlFor="holo-position">ตำแหน่งผสมสี</label>
-                <output htmlFor="holo-position">{holoPosition}%</output>
-              </span>
-              <input
-                type="range"
-                id="holo-position"
-                min="0"
-                max="100"
-                value={holoPosition}
-                aria-label="ตำแหน่งผสมสีของ Holo Card"
-                onChange={(e) =>
-                  setHoloPosition(Number(e.currentTarget.value))
-                }
-              />
-              <button
-                type="button"
-                className="holo-position-reset"
-                onClick={() =>
-                  setHoloPosition(holoPositionDefault.current ?? 50)
-                }
-              >
-                รีเซ็ตตำแหน่ง
-              </button>
-            </div>
-          </div>
-          <div>
-            <span className="opt-label">การเอียงด้วยมือถือ</span>
-            <label className="gyro-toggle">
-              <input
-                type="checkbox"
-                checked={gyroEnabled}
-                onChange={() => void toggleGyro()}
-              />
-              <span
-                className="gyro-switch"
-                aria-hidden="true"
-              />
-              <span>{gyroEnabled ? "เปิดอยู่" : "ปิดอยู่"}</span>
-            </label>
-            {gyroEnabled && (
-              <button
-                type="button"
-                className="gyro-calibrate"
-                onClick={calibrateGyro}
-              >
-                ตั้งจุดศูนย์กลาง
-              </button>
-            )}
-          </div>
-        </div>
-      </details>
+      <OptionsPanel
+        stage={stage}
+        onStageChange={setStage}
+        holo={holo}
+        onHoloChange={setHolo}
+        holoInk={holoInk}
+        onHoloInkChange={setHoloInk}
+        holoPosition={holoPosition}
+        onHoloPositionChange={setHoloPosition}
+        onHoloPositionReset={() =>
+          setHoloPosition(holoPositionDefault.current ?? 50)
+        }
+        gyroEnabled={gyroEnabled}
+        onGyroToggle={() => void toggleGyro()}
+        onGyroCalibrate={calibrateGyro}
+      />
 
       <div
         className="scene"
@@ -850,17 +947,19 @@ export default function HoloTicketCard() {
             </div>
 
             <div className="holo">
-              <div className="qrrow">
+                      <div className="qrrow">
+                <div className="holo-top" aria-hidden="true">
+                  <HoloGradientDefs />
+                  <KickoffMark />
+                  <TopRule />
+                  <div className="holo-marks">
+                    <ArrowUpRightBadge />
+                    <WorldIcon />
+                  </div>
+                </div>
                 <div className="qr">
                   <img id="qr" alt="QR code ของตั๋ว" src={qrSrc} />
                 </div>
-                <span
-                  className="badge"
-                  data-f="count"
-                  style={{ display: ticket.count ? undefined : "none" }}
-                >
-                  {ticket.count}
-                </span>
                 <dl className="ids cells">
                   <div className="r">
                     <dt>Entrant code</dt>
@@ -910,6 +1009,7 @@ export default function HoloTicketCard() {
           onPick={() => fileRef.current?.click()}
           onSample={handleUseSample}
           onExport={() => void handleExport()}
+          onShare={() => void handleShare()}
           onPointerMove={handleButtonPointerMove}
         />
         <input

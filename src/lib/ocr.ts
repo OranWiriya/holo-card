@@ -1,4 +1,5 @@
-import { PSM, createWorker, type Block } from "tesseract.js";
+import { PSM, type Block } from "tesseract.js";
+import { getOcrWorker, releaseOcrWorker } from "./ocrWorker";
 import type { TicketData } from "./ticket";
 
 export type OcrWord = {
@@ -540,9 +541,20 @@ function footerCanvas(bmp: ImageBitmap): HTMLCanvasElement {
 
 export async function readTicketFields(bmp: ImageBitmap): Promise<ReadFieldsResult> {
   const canvas = ocrCanvas(bmp);
-  const worker = await createWorker("eng+tha");
+  const initStarted = performance.now();
+  const worker = await getOcrWorker();
+  console.log(
+    `[holo-card] OCR worker ready in ${Math.round(performance.now() - initStarted)}ms`,
+  );
+
   try {
+    // The footer pass switches to SINGLE_BLOCK, so every upload starts from AUTO.
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
+    const recognizeStarted = performance.now();
     const { data } = await worker.recognize(canvas, {}, { blocks: true, text: true });
+    console.log(
+      `[holo-card] OCR recognized in ${Math.round(performance.now() - recognizeStarted)}ms`,
+    );
     const lines = buildLines(data.blocks);
     if (!lines.length) return { skip: "empty" };
     const text = lines.map((line) => line.text).join("\n");
@@ -556,11 +568,17 @@ export async function readTicketFields(bmp: ImageBitmap): Promise<ReadFieldsResu
         if (brand) fields.brand = brand;
       } catch {
         // The brand is optional; keep the card usable if the footer pass fails.
+      } finally {
+        await worker
+          .setParameters({ tessedit_pageseg_mode: PSM.AUTO })
+          .catch(() => {});
       }
     }
 
     return { text, fields, lineCount: lines.length };
-  } finally {
-    await worker.terminate();
+  } catch (error) {
+    // A broken worker would fail every later upload, so rebuild it next time.
+    await releaseOcrWorker();
+    throw error;
   }
 }
