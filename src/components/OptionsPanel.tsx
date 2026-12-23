@@ -11,6 +11,10 @@ import {
 } from "../lib/holoTheme";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { track } from "../lib/analytics";
+import {
+  NOTE_ART_EFFECTS as NEON_EFFECTS,
+  NOTE_ART_OPTIONS,
+} from "../lib/noteArt";
 import type {
   Language,
   MessageKey,
@@ -44,6 +48,15 @@ const INK_LABEL_KEYS: Record<HoloInkChoice, MessageKey> = {
   auto: "inkAuto",
   black: "inkBlack",
   white: "inkWhite",
+};
+
+const NEON_EFFECT_PREVIEWS: Record<string, string> = {
+  default: "#f7f4ec",
+  silhouette: "#161616",
+  inverted: "linear-gradient(135deg, #161616 50%, #f7f4ec 50%)",
+  sepia: "#8d7149",
+  hue: "linear-gradient(135deg, #7dd3fc, #c084fc)",
+  mono: "linear-gradient(135deg, #9ca3af, #161616)",
 };
 
 type PanelStatus = "closed" | "open" | "closing";
@@ -114,6 +127,16 @@ export type OptionsPanelProps = {
   holoPosition: number;
   onHoloPositionChange: (value: number) => void;
   onHoloPositionReset: () => void;
+  noteBg: string;
+  onNoteBgChange: (value: string) => void;
+  neonSize: number;
+  onNeonSizeChange: (value: number) => void;
+  onNeonSizeReset: () => void;
+  neonPosX: number;
+  onNeonPosXChange: (value: number) => void;
+  onNeonPosXReset: () => void;
+  neonEffect: string;
+  onNeonEffectChange: (value: string) => void;
   gyroEnabled: boolean;
   onGyroToggle: () => void;
   onGyroCalibrate: () => void;
@@ -133,6 +156,16 @@ function OptionsFields({
   holoPosition,
   onHoloPositionChange,
   onHoloPositionReset,
+  noteBg,
+  onNoteBgChange,
+  neonSize,
+  onNeonSizeChange,
+  onNeonSizeReset,
+  neonPosX,
+  onNeonPosXChange,
+  onNeonPosXReset,
+  neonEffect,
+  onNeonEffectChange,
   gyroEnabled,
   onGyroToggle,
   onGyroCalibrate,
@@ -141,6 +174,19 @@ function OptionsFields({
 }: OptionsPanelProps & { showDividers?: boolean }) {
   const bgSelectOptions = buildBgSelectOptions(t);
   const holoSelectOptions = buildHoloSelectOptions();
+  const noteBgSelectOptions: SettingsSelectOption[] = [
+    { value: "none", label: t("noteBgCream"), preview: "transparent" },
+    ...NOTE_ART_OPTIONS.map((art) => ({
+      value: art.value,
+      label: art.label,
+      preview: `url("${art.image}") center/cover no-repeat`,
+    })),
+  ];
+  const neonEffectSelectOptions = NEON_EFFECTS.map((effect) => ({
+    value: effect.value,
+    label: t(effect.labelKey),
+    preview: NEON_EFFECT_PREVIEWS[effect.value] ?? "transparent",
+  }));
 
   return (
     <>
@@ -212,6 +258,73 @@ function OptionsFields({
             {t("resetPosition")}
           </button>
         </div>
+      </div>
+      {showDividers && (
+        <div className="opts-drawer-divider" aria-hidden="true" />
+      )}
+      <div>
+        <SettingsSelect
+          id="note-bg-select"
+          label={t("noteBackground")}
+          value={noteBg}
+          options={noteBgSelectOptions}
+          onChange={onNoteBgChange}
+        />
+        {noteBg !== "none" && (
+          <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+            <div className="holo-position-control">
+              <span className="holo-position-label">
+                <label htmlFor="neon-size">{t("neonSize")}</label>
+                <output htmlFor="neon-size">{neonSize}%</output>
+              </span>
+              <input
+                type="range"
+                id="neon-size"
+                min="40"
+                max="160"
+                value={neonSize}
+                aria-label={t("neonSize")}
+                onChange={(e) => onNeonSizeChange(Number(e.currentTarget.value))}
+              />
+              <button
+                type="button"
+                className="holo-position-reset"
+                onClick={onNeonSizeReset}
+              >
+                {t("resetPosition")}
+              </button>
+            </div>
+            <div className="holo-position-control">
+              <span className="holo-position-label">
+                <label htmlFor="neon-pos-x">{t("neonPosX")}</label>
+                <output htmlFor="neon-pos-x">{neonPosX}%</output>
+              </span>
+              <input
+                type="range"
+                id="neon-pos-x"
+                min="-200"
+                max="200"
+                value={neonPosX}
+                aria-label={t("neonPosX")}
+                onChange={(e) => onNeonPosXChange(Number(e.currentTarget.value))}
+              />
+              <button
+                type="button"
+                className="holo-position-reset"
+                onClick={onNeonPosXReset}
+              >
+                {t("resetPosition")}
+              </button>
+            </div>
+            <SettingsSelect
+              id="neon-effect-select"
+              label={t("neonEffect")}
+              value={neonEffect}
+              options={neonEffectSelectOptions}
+              onChange={onNeonEffectChange}
+            />
+          </div>
+        )}
       </div>
       {showDividers && (
         <div className="opts-drawer-divider" aria-hidden="true" />

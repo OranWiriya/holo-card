@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import OptionsPanel from "./OptionsPanel";
 import { readTicketFields } from "../lib/ocr";
 import {
@@ -29,8 +29,19 @@ import {
   type Translate,
   type TranslateParams,
 } from "../lib/i18n";
-import { censorSensitiveContent } from "../lib/exportUtils";
+import {
+  censorSensitiveContent,
+  createExportSheet,
+  fitExportNote,
+} from "../lib/exportUtils";
 import { track } from "../lib/analytics";
+import {
+  NOTE_ART_EFFECTS as NEON_EFFECTS,
+  NOTE_ART_DEFAULT_EFFECT as NEON_DEFAULT_EFFECT,
+  NOTE_ART_DEFAULT_SIZE as NEON_DEFAULT_SIZE,
+  NOTE_ART_DEFAULT_POS_X as NEON_DEFAULT_POS_X,
+  findNoteArt,
+} from "../lib/noteArt";
 
 type StatusItem = {
   key: MessageKey;
@@ -330,15 +341,19 @@ function TopRule() {
 
 function TicketActions({
   busy,
+  flipped,
   onPick,
   onSample,
+  onFlip,
   onExport,
   onPointerMove,
   t,
 }: {
   busy: boolean;
+  flipped: boolean;
   onPick: () => void;
   onSample: () => void;
+  onFlip: () => void;
   onExport: () => void;
   onPointerMove: React.PointerEventHandler<HTMLButtonElement>;
   t: Translate;
@@ -364,6 +379,17 @@ function TicketActions({
         disabled={busy}
       >
         {t("useSample")}
+      </button>
+      <button
+        type="button"
+        className="btn secondary"
+        id="flip"
+        onClick={onFlip}
+        onPointerMove={onPointerMove}
+        disabled={busy}
+        aria-pressed={flipped}
+      >
+        {t("flipCard")}
       </button>
       <button
         type="button"
@@ -405,9 +431,18 @@ function store(key: string, value: string) {
 
 type StageChoice = (typeof BG_SWATCHES)[number] | string;
 
+const NOTE_STORAGE_KEY = "card-note";
+const NOTE_MAX_LENGTH = 500;
+const CARD_CONTROL_SELECTOR =
+  ".note-body, textarea, button, a, input, label, select";
+
 export default function HoloTicketCard() {
   const [ticket, setTicket] = useState<TicketData>(DEFAULT_TICKET);
   const [qrSrc, setQrSrc] = useState(() => makePlaceholderQR());
+  const [flipped, setFlipped] = useState(false);
+  const [note, setNote] = useState(() =>
+    (loadStored(NOTE_STORAGE_KEY) ?? "").slice(0, NOTE_MAX_LENGTH),
+  );
   const [language, setLanguage] = useState<Language>(() =>
     loadStored("language") === "en" ? "en" : "th",
   );
@@ -432,6 +467,15 @@ export default function HoloTicketCard() {
     const value = saved === null ? NaN : Number(saved);
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 50;
   });
+  const [noteBg, setNoteBg] = useState<string>(() => {
+    const saved = loadStored("note-bg");
+    if (saved === "cream" || saved === null) return "none";
+    if (saved === "habor") return "harbor";
+    return findNoteArt(saved) ? saved : "none";
+  });
+  const [neonSize, setNeonSize] = useState(NEON_DEFAULT_SIZE);
+  const [neonPosX, setNeonPosX] = useState(NEON_DEFAULT_POS_X);
+  const [neonEffect, setNeonEffect] = useState<string>(NEON_DEFAULT_EFFECT);
   const [gyroEnabled, setGyroEnabled] = useState(() =>
     loadStored("gyro") === "true",
   );
@@ -448,6 +492,43 @@ export default function HoloTicketCard() {
   const gyroLast = useRef({ beta: 0, gamma: 0 });
   const holoPositionDefault = useRef<number | null>(null);
   const holoPositionTrackRef = useRef<number | null>(null);
+  const flippedRef = useRef(false);
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dragMovedRef = useRef(false);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+
+  function resizeNoteInput() {
+    const input = noteRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight}px`;
+  }
+
+  // Grow the note field with its text so the ruled wrapper can scroll in every browser.
+  useLayoutEffect(() => {
+    resizeNoteInput();
+  }, [note]);
+
+  useEffect(() => {
+    const input = noteRef.current;
+    if (!input) return;
+    let lastWidth = input.clientWidth;
+    let cancelled = false;
+    const observer = new ResizeObserver(() => {
+      const width = input.clientWidth;
+      if (width === lastWidth) return;
+      lastWidth = width;
+      resizeNoteInput();
+    });
+    observer.observe(input);
+    document.fonts?.ready.then(() => {
+      if (!cancelled) resizeNoteInput();
+    });
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -599,7 +680,7 @@ export default function HoloTicketCard() {
     gamma: number,
   ) {
     const card = cardRef.current;
-    if (!card) return;
+    if (!card || flippedRef.current) return;
 
     const orientation = mapOrientationToCard(
       { beta, gamma },
@@ -658,7 +739,7 @@ export default function HoloTicketCard() {
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const scene = sceneRef.current;
     const card = cardRef.current;
-    if (!scene || !card || gyroEnabled) return;
+    if (!scene || !card || gyroEnabled || flippedRef.current) return;
     card.classList.add("active");
     const r = scene.getBoundingClientRect();
     setCardPos(
@@ -667,15 +748,64 @@ export default function HoloTicketCard() {
     );
   }
 
+  function handleScenePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    dragMovedRef.current = false;
+    const target = e.target as HTMLElement;
+    if (target.closest(CARD_CONTROL_SELECTOR)) {
+      tapStartRef.current = null;
+      return;
+    }
+    tapStartRef.current = { x: e.clientX, y: e.clientY };
+  }
+
   function handlePointerLeave() {
+    tapStartRef.current = null;
     if (!gyroEnabled) resetCard();
   }
 
   function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const start = tapStartRef.current;
+    if (start) {
+      tapStartRef.current = null;
+      dragMovedRef.current =
+        Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10;
+    }
     if (e.pointerType !== "mouse" && !gyroEnabled) resetCard();
   }
 
+  function toggleFlip(trackClick: boolean) {
+    const next = !flippedRef.current;
+    if (trackClick) track("button_click", { button: "flip_card" });
+    resetCard();
+    tapStartRef.current = null;
+    dragMovedRef.current = false;
+    flippedRef.current = next;
+    setFlipped(next);
+  }
+
+  function handleSceneClick(e: React.MouseEvent<HTMLDivElement>) {
+    if (dragMovedRef.current) {
+      dragMovedRef.current = false;
+      return;
+    }
+    const target = e.target as HTMLElement;
+    if (target.closest(CARD_CONTROL_SELECTOR)) {
+      return;
+    }
+    toggleFlip(true);
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    const target = e.target as HTMLElement;
+    if (target.closest(CARD_CONTROL_SELECTOR)) return;
+
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggleFlip(true);
+      return;
+    }
+
+    if (flippedRef.current) return;
     const step = 12;
     const map: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0],
@@ -692,6 +822,12 @@ export default function HoloTicketCard() {
     };
     cardRef.current?.classList.add("active");
     setCardPos(keyPos.current.x, keyPos.current.y);
+  }
+
+  function handleNoteChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
+    const value = e.target.value.slice(0, NOTE_MAX_LENGTH);
+    setNote(value);
+    store(NOTE_STORAGE_KEY, value);
   }
 
   function handleBlur() {
@@ -745,7 +881,8 @@ export default function HoloTicketCard() {
     if (!card) return;
 
     const syncNotches = () => {
-      const face = card.querySelector<HTMLElement>(".face");
+      const face = card.querySelector<HTMLElement>(".face-front");
+      const backFace = card.querySelector<HTMLElement>(".face-back");
       const holo = card.querySelector<HTMLElement>(".holo");
       const qrrow = card.querySelector<HTMLElement>(".qrrow");
       const ids = card.querySelector<HTMLElement>(".ids");
@@ -762,6 +899,7 @@ export default function HoloTicketCard() {
       const perforation = info.querySelector<HTMLElement>(".p2");
 
       face.style.setProperty("--notch-y", `${notchY}px`);
+      backFace?.style.setProperty("--notch-y", `${notchY}px`);
       if (perforation) perforation.style.top = `${perforationTop}px`;
     };
 
@@ -855,18 +993,24 @@ export default function HoloTicketCard() {
   async function handleExport(censor: boolean) {
     if (busy) return;
     setExportDialogOpen(false);
-    const face = cardRef.current?.querySelector<HTMLElement>(".face");
-    if (!face) return;
+    const card = cardRef.current;
+    const scene = sceneRef.current;
+    const front = card?.querySelector<HTMLElement>(".face-front");
+    const back = card?.querySelector<HTMLElement>(".face-back");
+    if (!card || !scene || !front || !back) return;
 
     setBusy(true);
     showStatus("statusExportStarted");
+    let sheet: HTMLElement | null = null;
     try {
       await document.fonts?.ready;
       const { toBlob } = await import("html-to-image");
-      const blob = await toBlob(face, {
+      sheet = createExportSheet({ front, back, card, scene, note });
+      document.body.appendChild(sheet);
+      fitExportNote(sheet);
+      const blob = await toBlob(sheet, {
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: "#161616",
         ...(censor ? { onCloneNode: censorSensitiveContent } : {}),
       });
       if (!blob) throw new Error("PNG export failed");
@@ -890,6 +1034,7 @@ export default function HoloTicketCard() {
       console.error("[holo-card] PNG export failed:", error);
       showStatus("statusExportFailed");
     } finally {
+      sheet?.remove();
       setBusy(false);
     }
   }
@@ -948,6 +1093,25 @@ export default function HoloTicketCard() {
     track("customize_card", { setting: "color_position", value });
   }
 
+  function handleNoteBgChange(value: string) {
+    const next = value === "none" || findNoteArt(value) ? value : "none";
+    setNoteBg(next);
+    store("note-bg", next);
+    track("customize_card", { setting: "note_background", value: next });
+  }
+
+  function handleNeonSizeReset() {
+    setNeonSize(NEON_DEFAULT_SIZE);
+  }
+
+  function handleNeonPosXReset() {
+    setNeonPosX(NEON_DEFAULT_POS_X);
+  }
+
+  const currentArt = findNoteArt(noteBg);
+  const neonEffectDef =
+    NEON_EFFECTS.find((effect) => effect.value === neonEffect) ?? NEON_EFFECTS[0];
+
   function handleLanguageChange(value: Language) {
     setLanguage(value);
     track("button_click", { button: "language_toggle" });
@@ -965,6 +1129,16 @@ export default function HoloTicketCard() {
         holoPosition={holoPosition}
         onHoloPositionChange={handleHoloPositionChange}
         onHoloPositionReset={handleHoloPositionReset}
+        noteBg={noteBg}
+        onNoteBgChange={handleNoteBgChange}
+        neonSize={neonSize}
+        onNeonSizeChange={setNeonSize}
+        onNeonSizeReset={handleNeonSizeReset}
+        neonPosX={neonPosX}
+        onNeonPosXChange={setNeonPosX}
+        onNeonPosXReset={handleNeonPosXReset}
+        neonEffect={neonEffect}
+        onNeonEffectChange={setNeonEffect}
         gyroEnabled={gyroEnabled}
         onGyroToggle={() => void toggleGyro()}
         onGyroCalibrate={calibrateGyro}
@@ -976,23 +1150,31 @@ export default function HoloTicketCard() {
       <div
         className="scene"
         ref={sceneRef}
+        onPointerDown={handleScenePointerDown}
         onPointerEnter={handlePointerMove}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         onPointerCancel={handlePointerLeave}
         onPointerUp={handlePointerUp}
+        onClick={handleSceneClick}
       >
         <div
-          className="card"
+          className={flipped ? "card is-flipped" : "card"}
           id="card"
           ref={cardRef}
           tabIndex={0}
           role="group"
-          aria-label={t("cardAriaLabel")}
+          aria-label={flipped ? t("cardBackAriaLabel") : t("cardAriaLabel")}
           onKeyDown={handleKeyDown}
           onBlur={handleBlur}
         >
-          <div className="face" lang="en">
+          <div className="card-flipper">
+          <div
+            className="face face-front"
+            lang="en"
+            aria-hidden={flipped}
+            inert={flipped}
+          >
             <div className="head">
               <div className="brand">
                 <i />
@@ -1070,14 +1252,68 @@ export default function HoloTicketCard() {
             <div className="sparkle" />
             <div className="glare" />
           </div>
+
+          <div
+            className="face face-back"
+            lang={language}
+            aria-hidden={!flipped}
+            inert={!flipped}
+          >
+            <div className="note-paper">
+              {currentArt && (
+                <img
+                  src={currentArt.image}
+                  alt=""
+                  aria-hidden="true"
+                  className="note-neon-img"
+                  style={{
+                    height: `${neonSize}%`,
+                    transform: `translateX(${neonPosX}%)`,
+                    filter: neonEffectDef.filter,
+                    opacity: neonEffectDef.opacity,
+                  }}
+                />
+              )}
+              <div className="note-head">
+                <i className="note-dot" aria-hidden="true" />
+                <span>{t("noteKicker")}</span>
+              </div>
+              <div className="note-rule" aria-hidden="true" />
+              <label className="sr" htmlFor="card-note">
+                {t("noteLabel")}
+              </label>
+              <div className="note-body">
+                <textarea
+                  id="card-note"
+                  ref={noteRef}
+                  className="note-input"
+                  rows={1}
+                  value={note}
+                  onChange={handleNoteChange}
+                  placeholder={t("notePlaceholder")}
+                  maxLength={NOTE_MAX_LENGTH}
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="note-foot">
+                <span className="note-count" aria-hidden="true">
+                  {note.length}/{NOTE_MAX_LENGTH}
+                </span>
+              </div>
+            </div>
+          </div>
+          </div>
         </div>
       </div>
 
       <div className="page-footer">
         <TicketActions
           busy={busy}
+          flipped={flipped}
           onPick={handlePick}
           onSample={handleUseSample}
+          onFlip={() => toggleFlip(true)}
           onExport={openExportDialog}
           onPointerMove={handleButtonPointerMove}
           t={t}
@@ -1109,6 +1345,7 @@ export default function HoloTicketCard() {
             >
               <span className="credit-link-label">Oran Wiriya</span>
             </a>
+            <span className="riot-disclaimer">{t("riotDisclaimer")}</span>
           </p>
         </div>
       </div>

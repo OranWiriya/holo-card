@@ -77,3 +77,110 @@ export function censorSensitiveContent(
       });
   }
 }
+
+export type ExportSheetInput = {
+  front: HTMLElement;
+  back: HTMLElement;
+  card: HTMLElement;
+  scene: HTMLElement;
+  note: string;
+};
+
+const EXPORT_CARD_VARS = ["--px", "--py", "--co", "--pc"] as const;
+
+function cloneFaceForExport(
+  source: HTMLElement,
+  height: number,
+  isBack: boolean,
+  note: string,
+) {
+  const clone = source.cloneNode(true) as HTMLElement;
+  clone.removeAttribute("inert");
+  clone.removeAttribute("aria-hidden");
+  clone.removeAttribute("tabindex");
+  clone.style.position = "relative";
+  clone.style.inset = "auto";
+  clone.style.transform = "none";
+  clone.style.width = "100%";
+  clone.style.height = `${height}px`;
+  clone.style.visibility = "visible";
+  clone.style.backfaceVisibility = "visible";
+  clone.style.setProperty("-webkit-backface-visibility", "visible");
+
+  if (isBack) {
+    const textarea = clone.querySelector<HTMLTextAreaElement>("textarea");
+    if (textarea) {
+      const text = document.createElement("div");
+      text.className = `${textarea.className} note-input-static`;
+      text.textContent = note;
+      textarea.replaceWith(text);
+    }
+  }
+
+  return clone;
+}
+
+/**
+ * Shrinks the static note in the export sheet until the whole note fits on the
+ * paper, so long notes are never cut off in the exported image.
+ */
+export function fitExportNote(sheet: HTMLElement) {
+  const note = sheet.querySelector<HTMLElement>(".note-input-static");
+  const body = note?.closest<HTMLElement>(".note-body");
+  if (!note || !body) return;
+
+  let size = parseFloat(getComputedStyle(note).fontSize) || 16;
+  const minSize = 9;
+  const apply = () => {
+    const line = 1.9 * size;
+    note.style.fontSize = `${size}px`;
+    note.style.lineHeight = `${line}px`;
+    body.style.setProperty("--note-line", `${line}px`);
+  };
+
+  apply();
+  while (note.scrollHeight > body.clientHeight + 1 && size > minSize) {
+    size = Math.max(minSize, size - 0.5);
+    apply();
+  }
+}
+
+/** Builds an off-screen sheet with the front above the back for one PNG export. */
+export function createExportSheet({
+  front,
+  back,
+  card,
+  scene,
+  note,
+}: ExportSheetInput) {
+  const rect = front.getBoundingClientRect();
+  const width = Math.round(rect.width);
+  const height = Math.round(rect.height);
+  const cardStyle = getComputedStyle(card);
+  const sceneStyle = getComputedStyle(scene);
+  const background =
+    getComputedStyle(document.body).backgroundColor || "#e8ecea";
+
+  const sheet = document.createElement("div");
+  sheet.className = "export-sheet";
+  sheet.setAttribute("aria-hidden", "true");
+  sheet.style.background = background;
+
+  const faces: Array<[HTMLElement, boolean]> = [
+    [front, false],
+    [back, true],
+  ];
+  for (const [source, isBack] of faces) {
+    const wrap = document.createElement("div");
+    wrap.className = "card export-card";
+    wrap.style.width = `${width}px`;
+    for (const name of EXPORT_CARD_VARS) {
+      wrap.style.setProperty(name, cardStyle.getPropertyValue(name));
+    }
+    wrap.style.setProperty("--mark", sceneStyle.getPropertyValue("--mark"));
+    wrap.append(cloneFaceForExport(source, height, isBack, note));
+    sheet.append(wrap);
+  }
+
+  return sheet;
+}
