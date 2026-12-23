@@ -25,12 +25,16 @@ function loadScript() {
   s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
   document.head.appendChild(s);
   window.gtag("js", new Date());
-  window.gtag("config", GA_ID);
+  window.gtag("config", GA_ID, {
+    debug_mode:
+      import.meta.env.DEV || new URLSearchParams(location.search).has("debug"),
+  });
 }
 
 /** เรียกครั้งเดียวตอนเริ่มแอป: ตั้งค่าเริ่มต้นเป็น "ไม่ยินยอม" ก่อนเสมอ */
 export function initAnalytics() {
-  if (!GA_ID || !import.meta.env.PROD || location.hostname === "localhost") return;
+  if (!GA_ID || !import.meta.env.PROD || location.hostname === "localhost")
+    return;
   setupGtag();
   window.gtag("consent", "default", {
     ad_storage: "denied",
@@ -55,8 +59,16 @@ export function enableAnalytics() {
   } catch {
     // ignore
   }
-  if (!GA_ID || !window.gtag) return;
-  window.gtag("consent", "update", { analytics_storage: "granted" });
+  if (!GA_ID) return;
+  if (!window.gtag) setupGtag();
+
+  window.gtag("consent", "update", {
+    ad_storage: "granted",
+    ad_user_data: "granted",
+    ad_personalization: "granted",
+    analytics_storage: "granted",
+  });
+
   loadScript();
 }
 
