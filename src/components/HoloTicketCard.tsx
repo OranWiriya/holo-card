@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import OptionsPanel from "./OptionsPanel";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import { readTicketFields } from "../lib/ocr";
 import {
   BG_SWATCHES,
@@ -358,6 +359,74 @@ function TicketActions({
   onPointerMove: React.PointerEventHandler<HTMLButtonElement>;
   t: Translate;
 }) {
+  const isMobile = useMediaQuery("(max-width: 700px)");
+  const [actionsOpen, setActionsOpen] = useState(false);
+
+  const runAction = (action: () => void) => {
+    setActionsOpen(false);
+    action();
+  };
+
+  if (isMobile) {
+    return (
+      <div className="mobile-actions">
+        <button
+          type="button"
+          className="mobile-actions-fab"
+          aria-expanded={actionsOpen}
+          aria-label={t("actionsLabel")}
+          onClick={() => setActionsOpen((open) => !open)}
+        >
+          +
+        </button>
+        <div
+          className={`mobile-actions-popup${actionsOpen ? " open" : ""}`}
+          role="dialog"
+          aria-label={t("actionsLabel")}
+          aria-hidden={!actionsOpen}
+        >
+            <button
+              type="button"
+              className="btn primary"
+              id="pick"
+              onClick={() => runAction(onPick)}
+              disabled={busy}
+            >
+              {t("uploadTicket")}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              id="clear"
+              onClick={() => runAction(onSample)}
+              disabled={busy}
+            >
+              {t("useSample")}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              id="flip"
+              onClick={() => runAction(onFlip)}
+              disabled={busy}
+              aria-pressed={flipped}
+            >
+              {t("flipCard")}
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              id="export"
+              onClick={() => runAction(onExport)}
+              disabled={busy}
+            >
+              {t("exportPng")}
+            </button>
+          </div>
+      </div>
+    );
+  }
+
   return (
     <div className="tools">
       <button
@@ -476,6 +545,7 @@ export default function HoloTicketCard() {
   const [neonSize, setNeonSize] = useState(NEON_DEFAULT_SIZE);
   const [neonPosX, setNeonPosX] = useState(NEON_DEFAULT_POS_X);
   const [neonEffect, setNeonEffect] = useState<string>(NEON_DEFAULT_EFFECT);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [gyroEnabled, setGyroEnabled] = useState(() =>
     loadStored("gyro") === "true",
   );
@@ -1348,6 +1418,50 @@ export default function HoloTicketCard() {
             <span className="riot-disclaimer">{t("riotDisclaimer")}</span>
           </p>
         </div>
+      </div>
+
+      <div className="mobile-info">
+        <button
+          type="button"
+          className="mobile-info-fab"
+          aria-expanded={infoOpen}
+          aria-label={t("infoButtonLabel")}
+          onClick={() => setInfoOpen((open) => !open)}
+        >
+          i
+        </button>
+        <div
+          className={`mobile-info-popup${infoOpen ? " open" : ""}`}
+          role="dialog"
+          aria-label={t("infoButtonLabel")}
+          aria-hidden={!infoOpen}
+        >
+            <button
+              type="button"
+              className="mobile-info-close"
+              aria-label={t("closeOptions")}
+              onClick={() => setInfoOpen(false)}
+            >
+              ×
+            </button>
+            <p>
+              {t("footerNote")}{" "}
+              <span className="security-note">{t("securityNote")}</span>
+            </p>
+            <p>
+              {t("creditBy")}{" "}
+              <a
+                className="credit-link"
+                href="https://github.com/OranWiriya/holo-card"
+                data-label="Oran Wiriya"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="credit-link-label">Oran Wiriya</span>
+              </a>
+            </p>
+            <p className="mobile-info-disclaimer">{t("riotDisclaimer")}</p>
+          </div>
       </div>
 
       {exportDialogOpen && (

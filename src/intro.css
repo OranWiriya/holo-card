@@ -1,0 +1,76 @@
+/* Intro animation: plays once per page load, gated by body.intro-play
+   which App.tsx adds on first mount and removes when the intro finishes.
+   This prevents replay when components remount (e.g. viewport changes). */
+
+@keyframes intro-card-in {
+  0% {
+    transform: translateY(110vh) rotateY(0deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) rotateY(1080deg);
+    opacity: 1;
+  }
+}
+
+@keyframes intro-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes intro-fade-plain {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+body.intro-play .scene {
+  animation: intro-card-in 1.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+body.intro-play .opts,
+body.intro-play .opts-fab,
+body.intro-play .opts-language-fab,
+body.intro-play .consent-banner {
+  animation: intro-fade-in 0.55s ease-out backwards;
+}
+
+body.intro-play .page-footer {
+  animation: intro-fade-plain 0.55s ease-out backwards;
+}
+
+body.intro-play .opts,
+body.intro-play .opts-fab,
+body.intro-play .opts-language-fab {
+  animation-delay: 1.8s;
+}
+
+body.intro-play .page-footer {
+  animation-delay: 2s;
+}
+
+body.intro-play .consent-banner {
+  animation-delay: 2.15s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.intro-play .scene,
+  body.intro-play .opts,
+  body.intro-play .opts-fab,
+  body.intro-play .opts-language-fab,
+  body.intro-play .page-footer,
+  body.intro-play .consent-banner {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

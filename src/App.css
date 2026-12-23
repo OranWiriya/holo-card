@@ -1946,3 +1946,203 @@ body {
     transition: none
   }
 }
+/* Mobile floating layout: info fab bottom-left with popup,
+   action buttons float bottom-right in a column. */
+.mobile-info {
+  display: none;
+}
+
+.mobile-actions {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .mobile-info {
+    display: block;
+  }
+
+  .mobile-info-fab {
+    position: fixed;
+    left: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 36;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--stage-ink);
+    border-radius: 0;
+    background: transparent;
+    color: var(--stage-ink);
+    font-family: var(--mono);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 150ms ease-out;
+  }
+
+  .mobile-info-popup {
+    position: fixed;
+    left: 12px;
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    z-index: 36;
+    width: min(320px, calc(100vw - 24px));
+    max-height: 60dvh;
+    overflow-y: auto;
+    padding: 16px;
+    padding-top: 44px;
+    border: 1px solid var(--stage-soft);
+    border-radius: 0;
+    background: var(--stage);
+    color: var(--stage-ink);
+    font-size: 11px;
+    line-height: 1.5;
+    box-shadow: 0 12px 32px rgba(20, 14, 60, 0.25);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 200ms ease-out,
+      visibility 0s linear 200ms;
+  }
+
+  .mobile-info-popup.open {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 200ms ease-out,
+      visibility 0s;
+  }
+
+  .mobile-info-popup p {
+    margin: 0 0 8px;
+  }
+
+  .mobile-info-popup p:last-child {
+    margin-bottom: 0;
+  }
+
+  .mobile-info-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--stage-soft);
+    font-size: 1rem;
+    cursor: pointer;
+  }
+
+  .mobile-info-disclaimer {
+    font-size: 9px;
+    color: var(--faint);
+  }
+
+  .mobile-info-popup .security-note {
+    display: block;
+    margin-top: 4px;
+  }
+
+  .page-footer .note,
+  .page-footer .credit {
+    display: none;
+  }
+
+  .mobile-actions {
+    display: block;
+  }
+
+  .mobile-actions-fab {
+    position: fixed;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 35;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: linear-gradient(135deg, #009de0, #00d1d8, #4ac692, #6bd771, #a5f834);
+    color: #161616;
+    font-size: 1.4rem;
+    cursor: pointer;
+    transition: transform 150ms ease-out;
+  }
+
+  .mobile-actions-popup {
+    position: fixed;
+    right: 12px;
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(200px, calc(100vw - 24px));
+    padding: 10px;
+    border: 1px solid var(--stage-soft);
+    border-radius: 0;
+    background: var(--stage);
+    box-shadow: 0 12px 32px rgba(20, 14, 60, 0.25);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 200ms ease-out,
+      visibility 0s linear 200ms;
+  }
+
+  .mobile-actions-popup.open {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 200ms ease-out,
+      visibility 0s;
+  }
+
+  .mobile-actions-popup .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-info-popup,
+  .mobile-actions-popup {
+    transition: none;
+  }
+}
+
+@keyframes fab-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mobile-info-fab:active,
+.mobile-actions-fab:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.intro-play .mobile-info-fab,
+  body.intro-play .mobile-actions-fab {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 700px) {
+  body.intro-play .mobile-info-fab,
+  body.intro-play .mobile-actions-fab {
+    animation: fab-in 250ms ease-out 2.3s backwards;
+  }
+}
