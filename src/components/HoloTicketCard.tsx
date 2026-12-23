@@ -375,7 +375,10 @@ function TicketActions({
           className="mobile-actions-fab"
           aria-expanded={actionsOpen}
           aria-label={t("actionsLabel")}
-          onClick={() => setActionsOpen((open) => !open)}
+          onClick={() => {
+            track("button_click", { button: "actions_fab" });
+            setActionsOpen((open) => !open);
+          }}
         >
           +
         </button>
@@ -566,6 +569,8 @@ export default function HoloTicketCard() {
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const dragMovedRef = useRef(false);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const noteTrackRef = useRef<number | null>(null);
+  const noteEditTrackRef = useRef<number | null>(null);
 
   function resizeNoteInput() {
     const input = noteRef.current;
@@ -898,6 +903,13 @@ export default function HoloTicketCard() {
     const value = e.target.value.slice(0, NOTE_MAX_LENGTH);
     setNote(value);
     store(NOTE_STORAGE_KEY, value);
+    if (noteEditTrackRef.current !== null) {
+      window.clearTimeout(noteEditTrackRef.current);
+    }
+    noteEditTrackRef.current = window.setTimeout(() => {
+      noteEditTrackRef.current = null;
+      track("customize_card", { setting: "note_text", value: "edited" });
+    }, 1500);
   }
 
   function handleBlur() {
@@ -1170,12 +1182,41 @@ export default function HoloTicketCard() {
     track("customize_card", { setting: "note_background", value: next });
   }
 
+  function trackNoteSettingDebounced(setting: string, value: number) {
+    if (noteTrackRef.current !== null) {
+      window.clearTimeout(noteTrackRef.current);
+    }
+    noteTrackRef.current = window.setTimeout(() => {
+      noteTrackRef.current = null;
+      track("customize_card", { setting, value });
+    }, 400);
+  }
+
+  function handleNeonSizeChange(value: number) {
+    setNeonSize(value);
+    trackNoteSettingDebounced("artwork_size", value);
+  }
+
+  function handleNeonPosXChange(value: number) {
+    setNeonPosX(value);
+    trackNoteSettingDebounced("artwork_position", value);
+  }
+
+  function handleNeonEffectChange(value: string) {
+    setNeonEffect(value);
+    track("customize_card", { setting: "note_effect", value });
+  }
+
   function handleNeonSizeReset() {
     setNeonSize(NEON_DEFAULT_SIZE);
+    track("button_click", { button: "reset_artwork_size" });
+    track("customize_card", { setting: "artwork_size", value: NEON_DEFAULT_SIZE });
   }
 
   function handleNeonPosXReset() {
     setNeonPosX(NEON_DEFAULT_POS_X);
+    track("button_click", { button: "reset_artwork_position" });
+    track("customize_card", { setting: "artwork_position", value: NEON_DEFAULT_POS_X });
   }
 
   const currentArt = findNoteArt(noteBg);
@@ -1202,13 +1243,13 @@ export default function HoloTicketCard() {
         noteBg={noteBg}
         onNoteBgChange={handleNoteBgChange}
         neonSize={neonSize}
-        onNeonSizeChange={setNeonSize}
+        onNeonSizeChange={handleNeonSizeChange}
         onNeonSizeReset={handleNeonSizeReset}
         neonPosX={neonPosX}
-        onNeonPosXChange={setNeonPosX}
+        onNeonPosXChange={handleNeonPosXChange}
         onNeonPosXReset={handleNeonPosXReset}
         neonEffect={neonEffect}
-        onNeonEffectChange={setNeonEffect}
+        onNeonEffectChange={handleNeonEffectChange}
         gyroEnabled={gyroEnabled}
         onGyroToggle={() => void toggleGyro()}
         onGyroCalibrate={calibrateGyro}
@@ -1426,7 +1467,10 @@ export default function HoloTicketCard() {
           className="mobile-info-fab"
           aria-expanded={infoOpen}
           aria-label={t("infoButtonLabel")}
-          onClick={() => setInfoOpen((open) => !open)}
+          onClick={() => {
+            track("button_click", { button: "info_fab" });
+            setInfoOpen((open) => !open);
+          }}
         >
           i
         </button>
