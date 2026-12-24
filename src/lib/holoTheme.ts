@@ -1,3 +1,5 @@
+import { findTeam } from "./teams";
+
 export const BG_SWATCHES = [
   "auto",
   "#e8ecea",
@@ -50,8 +52,13 @@ export function mixHex(base: string, target: string, amount: number): string {
     .join("")}`;
 }
 
-/** Returns the five gradient stops for a preset name or a custom hex color. */
+/** Returns the five gradient stops for a preset name, a team selection, or a custom hex color. */
 export function getHoloColors(selection: string): string[] {
+  if (selection.startsWith("team:")) {
+    const team = findTeam(selection.slice(5));
+    if (team) return [...team.colors];
+  }
+
   const preset = HOLO_SWATCHES.find((item) => item.name === selection);
   if (preset) return [...preset.colors];
 

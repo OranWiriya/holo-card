@@ -9,6 +9,7 @@ import {
   getHoloColors,
   type HoloInkChoice,
 } from "../lib/holoTheme";
+import { findTeam } from "../lib/teams";
 import {
   createOrientationCalibration,
   mapOrientationToCard,
@@ -43,6 +44,7 @@ import {
   NOTE_ART_DEFAULT_SIZE as NEON_DEFAULT_SIZE,
   NOTE_ART_DEFAULT_POS_X as NEON_DEFAULT_POS_X,
   findNoteArt,
+  type NoteArtOption,
 } from "../lib/noteArt";
 
 type StatusItem = {
@@ -486,6 +488,14 @@ function luminance(hex: string) {
   return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2];
 }
 
+/** Picks the ink (near-black or white) with the higher WCAG contrast ratio. */
+function contrastInk(backgroundLuminance: number): string {
+  const inkLuminance = luminance("#161616");
+  const withWhite = 1.05 / (backgroundLuminance + 0.05);
+  const withBlack = (backgroundLuminance + 0.05) / (inkLuminance + 0.05);
+  return withBlack >= withWhite ? "#161616" : "#ffffff";
+}
+
 function loadStored(key: string) {
   try {
     return localStorage.getItem(key);
@@ -528,8 +538,13 @@ export default function HoloTicketCard() {
   const [holo, setHolo] = useState<string>(() => {
     const saved = loadStored("holo");
     if (saved === "Ocean") return "Pacific";
+    if (saved?.startsWith("team:") && findTeam(saved.slice(5))) return saved;
     const preset = HOLO_SWATCHES.find((item) => item.name === saved);
     return preset ? preset.name : "Pacific";
+  });
+  const [team, setTeam] = useState<string>(() => {
+    const saved = loadStored("cheer-team");
+    return saved && findTeam(saved) ? saved : "none";
   });
   const [holoInk, setHoloInk] = useState<HoloInkChoice>(() => {
     const saved = loadStored("holo-ink");
@@ -650,21 +665,40 @@ export default function HoloTicketCard() {
     root.setProperty("--holo-5", colors[4]);
     const averageLuminance =
       colors.reduce((sum, color) => sum + luminance(color), 0) / colors.length;
-    const ink =
-      holoInk === "auto"
-        ? averageLuminance > 0.36
-          ? "#161616"
-          : "#ffffff"
-        : holoInk === "black"
-          ? "#161616"
-          : "#ffffff";
+    // The holo-top block sits on the first gradient stops and the info block
+    // on the last ones, so each text zone gets its own ink.
+    const topLuminance = (luminance(colors[0]) + luminance(colors[1])) / 2;
+    const bottomLuminance = (luminance(colors[3]) + luminance(colors[4])) / 2;
+    const teamDef = holo.startsWith("team:") ? findTeam(holo.slice(5)) : undefined;
+    let ink: string;
+    let topInk: string;
+    let bottomInk: string;
+    if (holoInk === "auto" && teamDef?.ink) {
+      ink = teamDef.ink === "black" ? "#161616" : "#ffffff";
+      topInk = ink;
+      bottomInk = ink;
+    } else if (holoInk === "auto") {
+      ink = contrastInk(averageLuminance);
+      topInk = contrastInk(topLuminance);
+      bottomInk = contrastInk(bottomLuminance);
+    } else {
+      ink = holoInk === "black" ? "#161616" : "#ffffff";
+      topInk = ink;
+      bottomInk = ink;
+    }
     root.setProperty("--holo-ink", ink);
+    root.setProperty("--holo-ink-top", topInk);
+    root.setProperty("--holo-ink-bottom", bottomInk);
     store("holo", holo);
   }, [holo, holoInk]);
 
   useEffect(() => {
     store("holo-ink", holoInk);
   }, [holoInk]);
+
+  useEffect(() => {
+    store("cheer-team", team);
+  }, [team]);
 
   useEffect(() => {
     const storedDefault = loadStored("holo-position-default");
@@ -1142,12 +1176,29 @@ export default function HoloTicketCard() {
   }
 
   function handleHoloChange(value: string) {
+    if (value === "by-team") {
+      if (team === "none") return;
+      value = `team:${team}`;
+    }
     setHolo(value);
-    const allowed = HOLO_SWATCHES.some((preset) => preset.name === value);
+    const teamId = value.startsWith("team:") ? value.slice(5) : null;
+    const allowed =
+      HOLO_SWATCHES.some((preset) => preset.name === value) ||
+      (teamId !== null && findTeam(teamId) !== undefined);
     track("customize_card", {
       setting: "holo_color",
       value: allowed ? value : "custom",
     });
+  }
+
+  function handleTeamChange(value: string) {
+    const next = value === "none" || findTeam(value) ? value : "none";
+    const byTeam = holo.startsWith("team:");
+    setTeam(next);
+    if (byTeam) {
+      handleHoloChange(next === "none" ? "Pacific" : `team:${next}`);
+    }
+    track("customize_card", { setting: "cheer_team", value: next });
   }
 
   function handleHoloInkChange(value: HoloInkChoice) {
@@ -1182,6 +1233,24 @@ export default function HoloTicketCard() {
     setNoteBg(next);
     store("note-bg", next);
     track("customize_card", { setting: "note_background", value: next });
+    if (artTimerRef.current !== null) {
+      window.clearTimeout(artTimerRef.current);
+      artTimerRef.current = null;
+    }
+    const nextArt = findNoteArt(next);
+    if (nextArt) {
+      lastArtRef.current = nextArt;
+      setShownArt(nextArt);
+      setArtVisible(true);
+      return;
+    }
+    setArtVisible(false);
+    if (!lastArtRef.current) return;
+    artTimerRef.current = window.setTimeout(() => {
+      setShownArt(null);
+      lastArtRef.current = null;
+      artTimerRef.current = null;
+    }, 150);
   }
 
   function trackNoteSettingDebounced(setting: string, value: number) {
@@ -1226,8 +1295,15 @@ export default function HoloTicketCard() {
   }
 
   const currentArt = findNoteArt(noteBg);
+  const cheerTeam = team !== "none" ? findTeam(team) : undefined;
   const neonEffectDef =
     NEON_EFFECTS.find((effect) => effect.value === neonEffect) ?? NEON_EFFECTS[0];
+
+  // Keep the artwork mounted briefly while it fades out after "none" is picked.
+  const lastArtRef = useRef<NoteArtOption | null>(currentArt ?? null);
+  const artTimerRef = useRef<number | null>(null);
+  const [shownArt, setShownArt] = useState<NoteArtOption | null>(currentArt ?? null);
+  const [artVisible, setArtVisible] = useState(Boolean(currentArt));
 
   function handleLanguageChange(value: Language) {
     setLanguage(value);
@@ -1261,6 +1337,8 @@ export default function HoloTicketCard() {
         onGyroCalibrate={calibrateGyro}
         ticket={ticket}
         onTicketFieldChange={handleTicketFieldChange}
+        team={team}
+        onTeamChange={handleTeamChange}
         language={language}
         onLanguageChange={handleLanguageChange}
         t={t}
@@ -1379,9 +1457,10 @@ export default function HoloTicketCard() {
             inert={!flipped}
           >
             <div className="note-paper">
-              {currentArt && (
+              {shownArt && (
                 <img
-                  src={currentArt.image}
+                  key={shownArt.value}
+                  src={shownArt.image}
                   alt=""
                   aria-hidden="true"
                   className="note-neon-img"
@@ -1389,7 +1468,8 @@ export default function HoloTicketCard() {
                     height: `${neonSize}%`,
                     transform: `translateX(${neonPosX}%)`,
                     filter: neonEffectDef.filter,
-                    opacity: neonEffectDef.opacity,
+                    opacity: artVisible ? neonEffectDef.opacity : 0,
+                    transition: "opacity 150ms ease-out",
                   }}
                 />
               )}
@@ -1397,6 +1477,12 @@ export default function HoloTicketCard() {
                 <i className="note-dot" aria-hidden="true" />
                 <span>{t("noteKicker")}</span>
               </div>
+              {cheerTeam && (
+                <div className="note-cheer" lang="en">
+                  <i className="note-dot" aria-hidden="true" />
+                  <span>CHEERING FOR · {cheerTeam.name}</span>
+                </div>
+              )}
               <div className="note-rule" aria-hidden="true" />
               <label className="sr" htmlFor="card-note">
                 {t("noteLabel")}

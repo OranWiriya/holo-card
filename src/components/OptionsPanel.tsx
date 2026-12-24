@@ -16,6 +16,7 @@ import {
   NOTE_ART_OPTIONS,
 } from "../lib/noteArt";
 import { TICKET_KEYS, type TicketData } from "../lib/ticket";
+import { TEAMS, findTeam, type Team } from "../lib/teams";
 import type {
   Language,
   MessageKey,
@@ -124,12 +125,23 @@ function buildBgSelectOptions(t: Translate): SettingsSelectOption[] {
   });
 }
 
-function buildHoloSelectOptions(): SettingsSelectOption[] {
-  return HOLO_SWATCHES.map((preset) => ({
+function buildHoloSelectOptions(
+  team: Team | undefined,
+  colorByTeamLabel: string,
+): SettingsSelectOption[] {
+  const options: SettingsSelectOption[] = HOLO_SWATCHES.map((preset) => ({
     value: preset.name,
     label: preset.name,
     preview: `linear-gradient(135deg, ${preset.colors.join(", ")})`,
   }));
+  options.push({
+    value: "by-team",
+    label: colorByTeamLabel,
+    preview: team
+      ? `linear-gradient(135deg, ${team.colors.join(", ")})`
+      : "transparent",
+  });
+  return options;
 }
 
 /* ---------- pure view: props in, JSX out ---------- */
@@ -159,6 +171,8 @@ export type OptionsPanelProps = {
   onGyroCalibrate: () => void;
   ticket: TicketData;
   onTicketFieldChange: (key: keyof TicketData, value: string) => void;
+  team: string;
+  onTeamChange: (value: string) => void;
   language: Language;
   onLanguageChange: (value: Language) => void;
   t: Translate;
@@ -190,11 +204,15 @@ function OptionsFields({
   onGyroCalibrate,
   ticket,
   onTicketFieldChange,
+  team,
+  onTeamChange,
   t,
   showDividers = false,
 }: OptionsPanelProps & { showDividers?: boolean }) {
   const bgSelectOptions = buildBgSelectOptions(t);
-  const holoSelectOptions = buildHoloSelectOptions();
+  const cheerTeam = team !== "none" ? findTeam(team) : undefined;
+  const holoSelectOptions = buildHoloSelectOptions(cheerTeam, t("colorByTeam"));
+  const holoSelectValue = holo.startsWith("team:") ? "by-team" : holo;
   const noteBgSelectOptions: SettingsSelectOption[] = [
     { value: "none", label: t("noteBgCream"), preview: "transparent" },
     ...NOTE_ART_OPTIONS.map((art) => ({
@@ -208,6 +226,15 @@ function OptionsFields({
     label: t(effect.labelKey),
     preview: NEON_EFFECT_PREVIEWS[effect.value] ?? "transparent",
   }));
+  const teamSelectOptions: SettingsSelectOption[] = [
+    { value: "none", label: t("teamNone"), preview: "transparent" },
+    ...TEAMS.map((team) => ({
+      value: team.id,
+      label: team.name,
+      preview: `linear-gradient(135deg, ${team.colors.join(", ")})`,
+      group: team.group,
+    })),
+  ];
 
   return (
     <>
@@ -227,7 +254,7 @@ function OptionsFields({
         <SettingsSelect
           id="holo-select"
           label={t("holoColor")}
-          value={holo}
+          value={holoSelectValue}
           options={holoSelectOptions}
           onChange={onHoloChange}
         />
@@ -279,6 +306,18 @@ function OptionsFields({
             {t("resetPosition")}
           </button>
         </div>
+      </div>
+      {showDividers && (
+        <div className="opts-drawer-divider" aria-hidden="true" />
+      )}
+      <div>
+        <SettingsSelect
+          id="team-select"
+          label={t("cheerTeam")}
+          value={team}
+          options={teamSelectOptions}
+          onChange={onTeamChange}
+        />
       </div>
       {showDividers && (
         <div className="opts-drawer-divider" aria-hidden="true" />

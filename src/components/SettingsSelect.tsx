@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 export type SettingsSelectOption = {
   value: string;
   label: string;
   preview: string;
+  group?: string;
 };
 
 export function SettingsSelect({
@@ -22,7 +23,13 @@ export function SettingsSelect({
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [menuMaxHeight, setMenuMaxHeight] = useState(240);
+  const [openUp, setOpenUp] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // True only for keyboard navigation or initial open, so mouse hover never
+  // fights wheel scrolling by yanking the list back to the hovered option.
+  const revealActiveRef = useRef(false);
   const selectedIndex = Math.max(
     0,
     options.findIndex((option) => option.value === value),
@@ -41,6 +48,37 @@ export function SettingsSelect({
     return () =>
       document.removeEventListener("pointerdown", handleOutsidePointerDown);
   }, [open]);
+
+  // Cap the menu height to the visible region of the nearest scroll container
+  // (the options panel on desktop) or the viewport, and flip it above the
+  // trigger when there is more room there than below.
+  useEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const scroller = trigger.closest<HTMLElement>(".opts-body");
+    const bound = scroller?.getBoundingClientRect();
+    const visibleTop = bound ? Math.max(bound.top, 0) : 0;
+    const visibleBottom = bound
+      ? Math.min(bound.bottom, window.innerHeight)
+      : window.innerHeight;
+    const below = visibleBottom - rect.bottom - 12;
+    const above = rect.top - visibleTop - 12;
+    const up = below < 240 && above > below;
+    setOpenUp(up);
+    setMenuMaxHeight(Math.max(140, Math.min(240, up ? above : below)));
+  }, [open]);
+
+  // Reveal the active option for keyboard navigation and on open only.
+  useEffect(() => {
+    if (!open || !revealActiveRef.current) return;
+    const active = rootRef.current?.querySelector<HTMLElement>(
+      `#${id}-option-${activeIndex}`,
+    );
+    active?.scrollIntoView({ block: "nearest" });
+    revealActiveRef.current = false;
+  }, [open, activeIndex, id]);
 
   function closeMenu() {
     if (!open || closing) return;
@@ -70,12 +108,14 @@ export function SettingsSelect({
       event.preventDefault();
       if (!open) {
         setActiveIndex(selectedIndex);
+        revealActiveRef.current = true;
         setOpen(true);
         setClosing(false);
         return;
       }
 
       const direction = event.key === "ArrowDown" ? 1 : -1;
+      revealActiveRef.current = true;
       setActiveIndex((index) =>
         (index + direction + options.length) % options.length,
       );
@@ -85,6 +125,7 @@ export function SettingsSelect({
     if (event.key === "Home" || event.key === "End") {
       if (!open) return;
       event.preventDefault();
+      revealActiveRef.current = true;
       setActiveIndex(event.key === "Home" ? 0 : options.length - 1);
       return;
     }
@@ -95,6 +136,7 @@ export function SettingsSelect({
         chooseOption(activeIndex);
       } else {
         setActiveIndex(selectedIndex);
+        revealActiveRef.current = true;
         setClosing(false);
         setOpen(true);
       }
@@ -114,6 +156,7 @@ export function SettingsSelect({
       </span>
       <div className="settings-select-control">
         <button
+          ref={triggerRef}
           id={id}
           type="button"
           className="settings-select-trigger"
@@ -130,6 +173,7 @@ export function SettingsSelect({
             if (open) closeMenu();
             else {
               setActiveIndex(selectedIndex);
+              revealActiveRef.current = true;
               setClosing(false);
               setOpen(true);
             }
@@ -153,31 +197,42 @@ export function SettingsSelect({
         {open && (
           <div
             id={`${id}-listbox`}
-            className={`settings-select-menu${closing ? " is-closing" : ""}`}
+            className={`settings-select-menu${closing ? " is-closing" : ""}${openUp ? " settings-select-menu--up" : ""}`}
+            style={{ maxHeight: menuMaxHeight }}
             role="listbox"
             aria-labelledby={`${id}-label`}
             onAnimationEnd={handleMenuAnimationEnd}
           >
-            {options.map((option, index) => (
-              <div
-                key={option.value}
-                id={`${id}-option-${index}`}
-                className="settings-select-option"
-                role="option"
-                aria-selected={option.value === value}
-                data-active={index === activeIndex}
-                onMouseEnter={() => setActiveIndex(index)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => chooseOption(index)}
-              >
-                <span
-                  className="settings-select-preview"
-                  style={{ background: option.preview }}
-                  aria-hidden="true"
-                />
-                <span>{option.label}</span>
-              </div>
-            ))}
+            {options.map((option, index) => {
+              const showGroup =
+                option.group && option.group !== options[index - 1]?.group;
+              return (
+                <Fragment key={option.value}>
+                  {showGroup && (
+                    <div className="settings-select-group" aria-hidden="true">
+                      {option.group}
+                    </div>
+                  )}
+                  <div
+                    id={`${id}-option-${index}`}
+                    className="settings-select-option"
+                    role="option"
+                    aria-selected={option.value === value}
+                    data-active={index === activeIndex}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => chooseOption(index)}
+                  >
+                    <span
+                      className="settings-select-preview"
+                      style={{ background: option.preview }}
+                      aria-hidden="true"
+                    />
+                    <span>{option.label}</span>
+                  </div>
+                </Fragment>
+              );
+            })}
           </div>
         )}
       </div>
