@@ -15,6 +15,7 @@ import {
   NOTE_ART_EFFECTS as NEON_EFFECTS,
   NOTE_ART_OPTIONS,
 } from "../lib/noteArt";
+import { TICKET_KEYS, type TicketData } from "../lib/ticket";
 import type {
   Language,
   MessageKey,
@@ -48,6 +49,22 @@ const INK_LABEL_KEYS: Record<HoloInkChoice, MessageKey> = {
   auto: "inkAuto",
   black: "inkBlack",
   white: "inkWhite",
+};
+
+const TICKET_FIELD_LABEL_KEYS: Record<keyof TicketData, MessageKey> = {
+  brand: "ticketBrand",
+  title: "ticketTitle",
+  date: "ticketDate",
+  venue: "ticketVenue",
+  age: "ticketAge",
+  count: "ticketCount",
+  entrant: "ticketEntrant",
+  order: "ticketOrder",
+  type: "ticketType",
+  price: "ticketPrice",
+  zone: "ticketZone",
+  section: "ticketSection",
+  seat: "ticketSeat",
 };
 
 const NEON_EFFECT_PREVIEWS: Record<string, string> = {
@@ -140,6 +157,8 @@ export type OptionsPanelProps = {
   gyroEnabled: boolean;
   onGyroToggle: () => void;
   onGyroCalibrate: () => void;
+  ticket: TicketData;
+  onTicketFieldChange: (key: keyof TicketData, value: string) => void;
   language: Language;
   onLanguageChange: (value: Language) => void;
   t: Translate;
@@ -169,6 +188,8 @@ function OptionsFields({
   gyroEnabled,
   onGyroToggle,
   onGyroCalibrate,
+  ticket,
+  onTicketFieldChange,
   t,
   showDividers = false,
 }: OptionsPanelProps & { showDividers?: boolean }) {
@@ -349,6 +370,29 @@ function OptionsFields({
             {t("calibrateCenter")}
           </button>
         )}
+      </div>
+      {showDividers && (
+        <div className="opts-drawer-divider" aria-hidden="true" />
+      )}
+      <div>
+        <span className="opt-label">{t("editTicketInfo")}</span>
+        <div className="ticket-edit-grid">
+          {TICKET_KEYS.map((key) => (
+            <label key={key} className="ticket-field">
+              <span className="ticket-field-label">
+                {t(TICKET_FIELD_LABEL_KEYS[key])}
+              </span>
+              <input
+                type="text"
+                className="ticket-field-input"
+                value={ticket[key]}
+                onChange={(e) =>
+                  onTicketFieldChange(key, e.currentTarget.value)
+                }
+              />
+            </label>
+          ))}
+        </div>
       </div>
     </>
   );

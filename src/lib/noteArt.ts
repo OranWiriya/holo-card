@@ -15,7 +15,7 @@ export const NOTE_ART_OPTIONS: readonly NoteArtOption[] = [
   { value: "waylay", label: "Waylay", image: "/agents/waylay.png" },
   { value: "yoru", label: "Yoru", image: "/agents/yoru.png" },
   { value: "astra", label: "Astra", image: "/agents/astra.png" },
-  { value: "brimstrone", label: "Brimstrone", image: "/agents/brimstrone.png" },
+  { value: "brimstone", label: "Brimstone", image: "/agents/brimstone.png" },
   { value: "clove", label: "Clove", image: "/agents/clove.png" },
   { value: "harbor", label: "Harbor", image: "/agents/harbor.png" },
   { value: "omen", label: "Omen", image: "/agents/omen.png" },

@@ -18,6 +18,7 @@ import {
 } from "../lib/deviceOrientation";
 import {
   DEFAULT_TICKET,
+  EMPTY_TICKET,
   SPARKLE_MARK,
   cropQrFromImage,
   makePlaceholderQR,
@@ -543,6 +544,7 @@ export default function HoloTicketCard() {
     const saved = loadStored("note-bg");
     if (saved === "cream" || saved === null) return "none";
     if (saved === "habor") return "harbor";
+    if (saved === "brimstrone") return "brimstone";
     return findNoteArt(saved) ? saved : "none";
   });
   const [neonSize, setNeonSize] = useState(NEON_DEFAULT_SIZE);
@@ -1020,7 +1022,7 @@ export default function HoloTicketCard() {
         if ("fields" in result) {
           console.log("[holo-card] OCR text:", result.text);
           console.log("[holo-card] OCR fields:", result.fields);
-          setTicket((prev) => ({ ...prev, ...result.fields }));
+          setTicket({ ...EMPTY_TICKET, ...result.fields });
           const count = Object.keys(result.fields).length;
           messages.push({ key: "statusFieldsRead", params: { count } });
         } else {
@@ -1219,6 +1221,10 @@ export default function HoloTicketCard() {
     track("customize_card", { setting: "artwork_position", value: NEON_DEFAULT_POS_X });
   }
 
+  function handleTicketFieldChange(key: keyof TicketData, value: string) {
+    setTicket((prev) => ({ ...prev, [key]: value }));
+  }
+
   const currentArt = findNoteArt(noteBg);
   const neonEffectDef =
     NEON_EFFECTS.find((effect) => effect.value === neonEffect) ?? NEON_EFFECTS[0];
@@ -1253,6 +1259,8 @@ export default function HoloTicketCard() {
         gyroEnabled={gyroEnabled}
         onGyroToggle={() => void toggleGyro()}
         onGyroCalibrate={calibrateGyro}
+        ticket={ticket}
+        onTicketFieldChange={handleTicketFieldChange}
         language={language}
         onLanguageChange={handleLanguageChange}
         t={t}
