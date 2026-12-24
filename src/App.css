@@ -66,6 +66,18 @@
   initial-value: #161616;
 }
 
+@property --holo-ink-top {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #161616;
+}
+
+@property --holo-ink-bottom {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #161616;
+}
+
 @media (prefers-color-scheme:dark) {
   :root:not([data-theme="light"]) {
     --stage: #101214;
@@ -217,9 +229,24 @@ body {
   max-width: none;
   pointer-events: none;
   z-index: 0;
+  animation: note-art-in 150ms ease-out;
+}
+
+@keyframes note-art-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-neon-img {
+    animation: none;
+    transition: none;
+  }
 }
 
 .note-paper > .note-head,
+.note-paper > .note-cheer,
 .note-paper > .note-rule,
 .note-paper > .note-body,
 .note-paper > .note-foot {
@@ -248,6 +275,22 @@ body {
   height: 9px;
   border-radius: 50%;
   background: linear-gradient(115deg, var(--holo-1), var(--holo-2), var(--holo-3), var(--holo-4), var(--holo-5));
+}
+
+.note-cheer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-right: 16px;
+  font-family: var(--mono);
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: rgba(22, 22, 22, .74);
 }
 
 .note-rule {
@@ -345,7 +388,9 @@ body {
     --holo-3 200ms ease-in,
     --holo-4 200ms ease-in,
     --holo-5 200ms ease-in,
-    --holo-ink 200ms ease-in;
+    --holo-ink 200ms ease-in,
+    --holo-ink-top 200ms ease-in,
+    --holo-ink-bottom 200ms ease-in;
 }
 
 .perf {
@@ -456,7 +501,7 @@ body {
   gap: 16px;
   padding: 0 10px;
   min-width: 0;
-  color: #161616;
+  color: var(--holo-ink-top, var(--holo-ink));
   pointer-events: none;
   transition: color 200ms ease-in;
 }
@@ -615,6 +660,18 @@ body {
 .holo .cells dd {
   color: var(--holo-ink);
   transition: color 200ms ease-in;
+}
+
+.holo .info.cells dt {
+  color: color-mix(
+    in srgb,
+    var(--holo-ink-bottom, var(--holo-ink)) 70%,
+    transparent
+  );
+}
+
+.holo .info.cells dd {
+  color: var(--holo-ink-bottom, var(--holo-ink));
 }
 
 .brand {
@@ -852,6 +909,9 @@ body {
   width: 100%;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  max-height: calc(100svh - 70px);
+  max-height: calc(100dvh - 70px);
+  overflow-y: auto;
   margin-top: -1px;
   padding: 12px;
   display: grid;
@@ -863,7 +923,6 @@ body {
   backdrop-filter: blur(6px);
   color: var(--stage-ink);
   transform-origin: top;
-  overflow: visible;
   animation: dropdown-in 200ms ease-out both;
   transition:
     --stage 200ms ease-in,
@@ -1212,6 +1271,12 @@ body {
   animation: settings-select-close 200ms ease-out both;
 }
 
+.settings-select-menu--up {
+  top: auto;
+  bottom: calc(100% + 1px);
+  transform-origin: bottom;
+}
+
 @keyframes settings-select-open {
   from {
     opacity: 0;
@@ -1244,6 +1309,16 @@ body {
   padding: 4px 8px 4px 36px;
   font-size: .8rem;
   cursor: pointer;
+}
+
+.settings-select-group {
+  padding: 6px 8px 4px 36px;
+  border-top: 1px solid var(--stage-soft);
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--stage-soft);
 }
 
 .settings-select-option:hover,
@@ -2144,5 +2219,50 @@ body {
   body.intro-play .mobile-info-fab,
   body.intro-play .mobile-actions-fab {
     animation: fab-in 250ms ease-out 2.3s backwards;
+  }
+}
+
+/* Ticket info edit form (options panel) */
+
+.ticket-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ticket-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ticket-field-label {
+  font-size: .7rem;
+  color: var(--stage-soft);
+}
+
+.ticket-field-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--stage-soft);
+  border-radius: 0;
+  background: var(--stage);
+  color: var(--stage-ink);
+  font: inherit;
+  font-size: .8rem;
+}
+
+.ticket-field-input:focus-visible {
+  border-color: #0067c0;
+  outline: 2px solid #0067c0;
+  outline-offset: 0;
+}
+
+@media (max-width: 400px) {
+  .ticket-edit-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

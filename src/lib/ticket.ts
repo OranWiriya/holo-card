@@ -34,6 +34,23 @@ export const DEFAULT_TICKET: TicketData = {
 
 export const TICKET_KEYS = Object.keys(DEFAULT_TICKET) as (keyof TicketData)[];
 
+/** Blank ticket used when fresh OCR results replace the previous data. */
+export const EMPTY_TICKET: TicketData = {
+  title: "",
+  date: "",
+  venue: "",
+  age: "",
+  count: "",
+  entrant: "",
+  order: "",
+  type: "",
+  price: "",
+  zone: "",
+  section: "",
+  seat: "",
+  brand: "",
+};
+
 export function makePlaceholderQR(): string {
   const n = 25;
   const s = 7;
